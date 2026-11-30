@@ -68,5 +68,7 @@ test('step 18.1: filters are separate from the add form controls', () => {
   assert.equal(document.querySelectorAll('#filter-month').length, 1);
   assert.equal(form.querySelector('#filter-type'), null);
   assert.equal(form.querySelector('#filter-month'), null);
-  assert.equal(document.getElementById('transactions').querySelectorAll('select').length, 1);
+  assert.equal(document.getElementById('transactions').querySelectorAll('select').length, 2);
+  assert.ok(document.getElementById('filter-category'));
+  assert.equal(form.querySelector('#filter-category'), null);
 });

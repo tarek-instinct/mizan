@@ -8,6 +8,9 @@ const CATEGORY_NAME_ERROR = 'يرجى إدخال اسم تصنيف باللغة 
 const CATEGORY_DUPLICATE_ERROR = 'هذا التصنيف موجود بالفعل.';
 const CATEGORY_SAVE_ERROR = 'تعذّر حفظ التصنيف. يرجى المحاولة مرة أخرى.';
 const CATEGORY_EMPTY_MESSAGE = 'لا توجد تصنيفات بعد.';
+const CATEGORY_EMPTY_OPTION = 'بدون تصنيف';
+const CATEGORY_UNKNOWN_OPTION = 'تصنيف غير معروف';
+const CATEGORY_FILTER_ALL = 'كل التصنيفات';
 const ARABIC_NAME_PATTERN = /^[\u0600-\u06FF\s]+$/u;
 const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
 const DELETE_LABEL = 'حذف المعاملة';
@@ -209,10 +212,12 @@ function handleCategorySubmit(event) {
       input.value = '';
     }
     renderCategories(list, loadCategories());
+    refreshCategorySelects();
   } catch (error) {
     if (error && error.name === 'TypeError') {
       showError(form, 'category', CATEGORY_SAVE_ERROR);
       renderCategories(list, loadCategories());
+      refreshCategorySelects();
       return;
     }
     throw error;
@@ -273,18 +278,59 @@ function showError(form, field, message) {
   }
 }
 
-function setCategoryValue(form, categoryId) {
-  const select = form.querySelector('[name="categoryId"]');
+function fillCategoryOptions(select, categories = loadCategories(), emptyLabel = CATEGORY_EMPTY_OPTION) {
   if (!select) {
     return;
   }
-  if (categoryId !== '' && !Array.from(select.options).some((option) => option.value === categoryId)) {
+  select.textContent = '';
+  const empty = document.createElement('option');
+  empty.value = '';
+  empty.textContent = emptyLabel;
+  select.appendChild(empty);
+  (Array.isArray(categories) ? categories : loadCategories()).forEach((category) => {
     const option = document.createElement('option');
-    option.value = categoryId;
-    option.textContent = categoryId;
+    option.value = category.id;
+    option.textContent = category.name;
+    select.appendChild(option);
+  });
+}
+
+function refreshCategorySelects() {
+  const categories = loadCategories();
+  const form = document.getElementById('transaction-form');
+  const categorySelect = form ? form.querySelector('[name="categoryId"]') : null;
+  const selectedCategory = categorySelect ? categorySelect.value : '';
+  const filterSelect = filterControls && filterControls.category;
+  const selectedFilter = filterSelect ? filterSelect.value : '';
+  fillCategoryOptions(categorySelect, categories, CATEGORY_EMPTY_OPTION);
+  if (categorySelect && selectedCategory) {
+    if (Array.from(categorySelect.options).some((option) => option.value === selectedCategory)) {
+      categorySelect.value = selectedCategory;
+    } else if (editingId !== null) {
+      setCategoryValue(form, selectedCategory);
+    }
+  }
+  if (filterSelect) {
+    fillCategoryOptions(filterSelect, categories, CATEGORY_FILTER_ALL);
+    filterSelect.value = Array.from(filterSelect.options).some((option) => option.value === selectedFilter)
+      ? selectedFilter
+      : '';
+  }
+}
+
+function setCategoryValue(form, categoryId) {
+  const select = form && form.querySelector ? form.querySelector('[name="categoryId"]') : null;
+  if (!select) {
+    return;
+  }
+  const value = typeof categoryId === 'string' ? categoryId : '';
+  if (value !== '' && !Array.from(select.options).some((option) => option.value === value)) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = CATEGORY_UNKNOWN_OPTION;
     select.appendChild(option);
   }
-  select.value = categoryId;
+  select.value = value;
 }
 
 function updateFormMode(form) {
@@ -317,6 +363,7 @@ function resetFormToAddMode(form) {
   editingId = null;
   clearErrors(form);
   form.reset();
+  fillCategoryOptions(form.querySelector('[name="categoryId"]'), loadCategories(), CATEGORY_EMPTY_OPTION);
   const dateInput = form.querySelector('[name="date"]');
   if (dateInput) {
     dateInput.value = todayISO();
@@ -474,6 +521,7 @@ function init() {
   if (!form || !list) {
     return;
   }
+  fillCategoryOptions(form.querySelector('[name="categoryId"]'), loadCategories(), CATEGORY_EMPTY_OPTION);
   const dateInput = form.querySelector('[name="date"]');
   if (dateInput && !dateInput.value) {
     dateInput.value = todayISO();
@@ -488,12 +536,17 @@ function init() {
   filterControls = {
     type: document.getElementById('filter-type'),
     month: document.getElementById('filter-month'),
+    category: document.getElementById('filter-category'),
   };
   if (filterControls.type) {
     filterControls.type.addEventListener('change', refreshView);
   }
   if (filterControls.month) {
     filterControls.month.addEventListener('change', refreshView);
+  }
+  if (filterControls.category) {
+    fillCategoryOptions(filterControls.category, loadCategories(), CATEGORY_FILTER_ALL);
+    filterControls.category.addEventListener('change', refreshView);
   }
   ensureNoMatchStatus(list);
 
@@ -520,12 +573,15 @@ function sortTransactionsByDate(transactions) {
   });
 }
 
-function filterTransactions(transactions, type, month) {
+function filterTransactions(transactions, type, month, categoryId) {
   return (Array.isArray(transactions) ? transactions : []).filter((transaction) => {
     if ((type === 'expense' || type === 'income') && transaction.type !== type) {
       return false;
     }
     if (typeof month === 'string' && month !== '' && transaction.date.slice(0, 7) !== month) {
+      return false;
+    }
+    if (typeof categoryId === 'string' && categoryId !== '' && transaction.categoryId !== categoryId) {
       return false;
     }
     return true;
@@ -563,6 +619,7 @@ function readFilters() {
   return {
     type: filterControls && filterControls.type ? filterControls.type.value : '',
     month: filterControls && filterControls.month ? filterControls.month.value : '',
+    categoryId: filterControls && filterControls.category ? filterControls.category.value : '',
   };
 }
 
@@ -589,7 +646,7 @@ function refreshView() {
   }
   const stored = loadTransactions();
   const filters = readFilters();
-  const visible = filterTransactions(stored, filters.type, filters.month);
+  const visible = filterTransactions(stored, filters.type, filters.month, filters.categoryId);
   const noMatch = ensureNoMatchStatus(list);
   const hasNoMatch = stored.length > 0 && visible.length === 0;
   noMatch.hidden = !hasNoMatch;
