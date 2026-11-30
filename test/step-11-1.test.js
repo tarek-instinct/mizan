@@ -69,6 +69,23 @@ test('step 11.1: one invalid record rejects an otherwise valid array', () => {
   assert.equal(window.localStorage.getItem(KEY), previous);
 });
 
+test('step 13.1: a sparse array with a leading hole is rejected and nothing is written', () => {
+  const { window, api } = loadApp();
+  const sparse = [, validExpense];
+  assert.equal(0 in sparse, false);
+  assert.throws(() => api.saveTransactions(sparse), { name: 'TypeError' });
+  assert.equal(window.localStorage.getItem(KEY), null);
+});
+
+test('step 13.1: a sparse array with a middle hole leaves the stored value unchanged', () => {
+  const previous = JSON.stringify(records);
+  const { window, api } = loadApp(previous);
+  const sparse = [validExpense, , records[1]];
+  assert.equal(1 in sparse, false);
+  assert.throws(() => api.saveTransactions(sparse), { name: 'TypeError' });
+  assert.equal(window.localStorage.getItem(KEY), previous);
+});
+
 test('step 11.1: whitespace-only and tab-only ids are invalid', () => {
   const { api } = loadApp();
   assert.equal(api.validateTransaction({ ...validExpense, id: '   ' }), false);

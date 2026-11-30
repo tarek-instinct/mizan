@@ -53,8 +53,10 @@ function saveTransactions(list) {
   if (!Array.isArray(list)) {
     throw new TypeError('saveTransactions expects an array of transactions');
   }
-  if (!list.every(validateTransaction)) {
-    throw new TypeError('saveTransactions expects every transaction to be valid');
+  for (let index = 0; index < list.length; index += 1) {
+    if (!validateTransaction(list[index])) {
+      throw new TypeError('saveTransactions expects every transaction to be valid');
+    }
   }
   window.localStorage.setItem(KEY, JSON.stringify(list));
 }
