@@ -68,3 +68,10 @@ test('step 8.2: an explicitly empty saved list reloads as empty', () => {
   const reloaded = loadApp(first.window.localStorage.getItem(KEY));
   assert.deepEqual(plain(reloaded.api.loadTransactions()), []);
 });
+
+test('step 8.2: saveTransactions rejects invalid input without writing', () => {
+  const { window, api } = loadApp();
+  assert.throws(() => api.saveTransactions('oops'), { name: 'TypeError' });
+  assert.throws(() => api.saveTransactions([{ ...records[0], amountMinor: -5 }]), { name: 'TypeError' });
+  assert.equal(window.localStorage.getItem(KEY), null);
+});

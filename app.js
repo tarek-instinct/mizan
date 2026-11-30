@@ -4,7 +4,11 @@ const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
 const KEY = 'mizan.transactions.v1';
 
 function isValidId(id) {
-  return typeof id === 'string' && id.length > 0 && !/^\d+$/.test(id);
+  if (typeof id !== 'string') {
+    return false;
+  }
+  const trimmed = id.trim();
+  return trimmed.length > 0 && !/^\d+$/.test(trimmed);
 }
 
 function isValidDate(date) {
@@ -46,6 +50,12 @@ function loadTransactions() {
 }
 
 function saveTransactions(list) {
+  if (!Array.isArray(list)) {
+    throw new TypeError('saveTransactions expects an array of transactions');
+  }
+  if (!list.every(validateTransaction)) {
+    throw new TypeError('saveTransactions expects every transaction to be valid');
+  }
   window.localStorage.setItem(KEY, JSON.stringify(list));
 }
 
