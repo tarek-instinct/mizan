@@ -3,6 +3,12 @@
 const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
 const NO_MATCH_MESSAGE = 'لا توجد معاملات مطابقة للفلاتر الحالية.';
 const KEY = 'mizan.transactions.v1';
+const KEY_CATEGORIES = 'mizan.categories.v1';
+const CATEGORY_NAME_ERROR = 'يرجى إدخال اسم تصنيف باللغة العربية.';
+const CATEGORY_DUPLICATE_ERROR = 'هذا التصنيف موجود بالفعل.';
+const CATEGORY_SAVE_ERROR = 'تعذّر حفظ التصنيف. يرجى المحاولة مرة أخرى.';
+const CATEGORY_EMPTY_MESSAGE = 'لا توجد تصنيفات بعد.';
+const ARABIC_NAME_PATTERN = /^[\u0600-\u06FF\s]+$/u;
 const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
 const DELETE_LABEL = 'حذف المعاملة';
 const EDIT_LABEL = 'تعديل المعاملة';
@@ -94,6 +100,125 @@ function saveTransactions(list) {
   storage.setItem(KEY, JSON.stringify(list));
 }
 
+function validateCategory(category) {
+  if (category === null || typeof category !== 'object' || Array.isArray(category)) {
+    return false;
+  }
+  return isValidId(category.id)
+    && typeof category.name === 'string'
+    && ARABIC_NAME_PATTERN.test(category.name.trim());
+}
+
+function loadCategories() {
+  const storage = getStorage();
+  if (!storage) {
+    return [];
+  }
+  const raw = storage.getItem(KEY_CATEGORIES);
+  if (raw === null) {
+    return [];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter(validateCategory);
+}
+
+function saveCategories(list) {
+  if (!Array.isArray(list)) {
+    throw new TypeError('saveCategories expects an array of categories');
+  }
+  for (let index = 0; index < list.length; index += 1) {
+    if (!validateCategory(list[index])) {
+      throw new TypeError('saveCategories expects every category to be valid');
+    }
+  }
+  const storage = getStorage();
+  if (!storage) {
+    throw new TypeError('localStorage is unavailable');
+  }
+  storage.setItem(KEY_CATEGORIES, JSON.stringify(list));
+}
+
+function addCategory(form) {
+  if (!form) {
+    return null;
+  }
+  clearErrors(form);
+  const input = form.querySelector('[name="name"]');
+  if (!input) {
+    return null;
+  }
+  const name = input.value.trim();
+  const category = { id: createCategoryId(), name };
+  if (!validateCategory(category)) {
+    showError(form, 'name', CATEGORY_NAME_ERROR);
+    return null;
+  }
+  const current = loadCategories();
+  if (current.some((existing) => existing.name.trim() === name)) {
+    showError(form, 'name', CATEGORY_DUPLICATE_ERROR);
+    return null;
+  }
+  saveCategories([...current, category]);
+  return category;
+}
+
+function renderCategories(list, categories = loadCategories()) {
+  if (!list) {
+    return;
+  }
+  list.textContent = '';
+  if (!Array.isArray(categories) || categories.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'category-empty';
+    empty.setAttribute('role', 'status');
+    empty.textContent = CATEGORY_EMPTY_MESSAGE;
+    list.appendChild(empty);
+    return;
+  }
+  categories.forEach((category) => {
+    const item = document.createElement('li');
+    item.className = 'category-item';
+    item.dataset.id = category.id;
+    const name = document.createElement('span');
+    name.className = 'category-name';
+    name.textContent = category.name;
+    item.appendChild(name);
+    list.appendChild(item);
+  });
+}
+
+function handleCategorySubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const list = document.getElementById('category-list');
+  try {
+    const category = addCategory(form);
+    if (!category) {
+      return;
+    }
+    const input = form.querySelector('[name="name"]');
+    if (input) {
+      input.value = '';
+    }
+    renderCategories(list, loadCategories());
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      showError(form, 'category', CATEGORY_SAVE_ERROR);
+      renderCategories(list, loadCategories());
+      return;
+    }
+    throw error;
+  }
+}
+
 function todayISO() {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -129,6 +254,10 @@ function formatAmountMinor(amountMinor) {
 
 function createId() {
   return `txn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function createCategoryId() {
+  return `cat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function clearErrors(form) {
@@ -334,6 +463,12 @@ function handleDeleteClick(event) {
 }
 
 function init() {
+  const categoryForm = document.getElementById('category-form');
+  const categoryList = document.getElementById('category-list');
+  if (categoryForm && categoryList) {
+    categoryForm.addEventListener('submit', handleCategorySubmit);
+    renderCategories(categoryList, loadCategories());
+  }
   const form = document.getElementById('transaction-form');
   const list = document.getElementById('transaction-list');
   if (!form || !list) {

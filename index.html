@@ -53,6 +53,21 @@
         </div>
       </form>
     </section>
+    <section id="categories" aria-labelledby="categories-title">
+      <h2 id="categories-title">التصنيفات</h2>
+      <form id="category-form" novalidate>
+        <div class="form-row">
+          <label for="category-name">اسم التصنيف</label>
+          <input id="category-name" name="name" type="text" autocomplete="off" aria-describedby="category-name-error category-form-error">
+          <button type="submit">إضافة التصنيف</button>
+          <span id="category-name-error" class="field-error" data-error-for="name" role="alert"></span>
+        </div>
+        <div class="form-row form-actions">
+          <span id="category-form-error" class="field-error" data-error-for="category" role="alert"></span>
+        </div>
+      </form>
+      <ul id="category-list" class="category-list"></ul>
+    </section>
     <section id="transactions" aria-labelledby="transactions-title">
       <h2 id="transactions-title">المعاملات</h2>
       <div id="transaction-totals" class="totals-row" aria-label="ملخص المعاملات">
