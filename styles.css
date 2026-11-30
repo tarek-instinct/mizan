@@ -123,18 +123,43 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm) var(--space-md);
+  padding-block: var(--space-md);
+}
+
+.transaction-type {
+  background-color: var(--color-bg);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0 var(--space-sm);
 }
 
 .transaction-amount {
+  font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
+  margin-inline-start: auto;
 }
 
-.transaction-date,
+.transaction-date {
+  color: var(--color-muted);
+  direction: ltr;
+  font-size: 0.875rem;
+  unicode-bidi: isolate;
+}
+
 .transaction-note {
   color: var(--color-muted);
+  flex-basis: 100%;
+  font-size: 0.875rem;
+}
+
+.transaction-note:empty {
+  display: none;
 }
 
 .empty-state {
   color: var(--color-muted);
+  padding-block: var(--space-md);
+  text-align: center;
 }

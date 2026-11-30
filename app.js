@@ -202,6 +202,18 @@ function init() {
   renderTransactions(list, loadTransactions());
 }
 
+function sortTransactionsByDate(transactions) {
+  return [...transactions].sort((left, right) => {
+    if (left.date < right.date) {
+      return 1;
+    }
+    if (left.date > right.date) {
+      return -1;
+    }
+    return 0;
+  });
+}
+
 function renderTransactions(list, transactions = loadTransactions()) {
   list.textContent = '';
   if (!Array.isArray(transactions) || transactions.length === 0) {
@@ -212,9 +224,10 @@ function renderTransactions(list, transactions = loadTransactions()) {
     list.appendChild(emptyState);
     return;
   }
-  transactions.forEach((transaction) => {
+  sortTransactionsByDate(transactions).forEach((transaction) => {
     const item = document.createElement('li');
     item.className = 'transaction-item';
+    item.dataset.id = transaction.id;
 
     const type = document.createElement('span');
     type.className = 'transaction-type';
@@ -229,14 +242,11 @@ function renderTransactions(list, transactions = loadTransactions()) {
     date.dateTime = transaction.date;
     date.textContent = transaction.date;
 
-    item.append(type, amount, date);
+    const note = document.createElement('span');
+    note.className = 'transaction-note';
+    note.textContent = transaction.note;
 
-    if (transaction.note) {
-      const note = document.createElement('span');
-      note.className = 'transaction-note';
-      note.textContent = transaction.note;
-      item.appendChild(note);
-    }
+    item.append(type, amount, date, note);
 
     list.appendChild(item);
   });
