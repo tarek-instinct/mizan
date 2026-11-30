@@ -120,9 +120,11 @@ function parseAmountMinor(text) {
 }
 
 function formatAmountMinor(amountMinor) {
-  const major = Math.trunc(amountMinor / 100);
-  const minor = Math.abs(amountMinor) % 100;
-  return `${major}.${String(minor).padStart(2, '0')}`;
+  const negative = amountMinor < 0;
+  const absolute = Math.abs(amountMinor);
+  const major = Math.trunc(absolute / 100);
+  const minor = absolute % 100;
+  return `${negative ? '-' : ''}${major}.${String(minor).padStart(2, '0')}`;
 }
 
 function createId() {

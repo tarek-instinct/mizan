@@ -108,6 +108,22 @@ test('step 18.3: calculateTotals sums integer minor units and allows a negative 
   assert.equal(window.document.getElementById('transaction-list').querySelectorAll('li.transaction-item').length, 5);
 });
 
+test('formatAmountMinor keeps the minus sign for balances from -0.01 to -0.99', () => {
+  const { api } = loadApp();
+  assert.equal(api.formatAmountMinor(-1), '-0.01');
+  assert.equal(api.formatAmountMinor(-50), '-0.50');
+  assert.equal(api.formatAmountMinor(-99), '-0.99');
+  assert.equal(api.formatAmountMinor(-100), '-1.00');
+  assert.equal(api.formatAmountMinor(0), '0.00');
+  assert.equal(api.formatAmountMinor(50), '0.50');
+
+  const { window: rendered } = loadApp([
+    { id: 'txn-income', type: 'income', amountMinor: 1000, date: '2026-11-05', categoryId: null, note: '' },
+    { id: 'txn-expense', type: 'expense', amountMinor: 1050, date: '2026-11-30', categoryId: null, note: '' },
+  ]);
+  assert.equal(totals(rendered).balance, '-0.50');
+});
+
 test('step 18.3: initial totals are rendered through formatAmountMinor', () => {
   const { window } = loadApp();
 
