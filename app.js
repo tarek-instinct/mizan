@@ -1,6 +1,7 @@
 'use strict';
 
 const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
+const NO_MATCH_MESSAGE = 'لا توجد معاملات مطابقة للفلاتر الحالية.';
 const KEY = 'mizan.transactions.v1';
 const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
 const DELETE_LABEL = 'حذف المعاملة';
@@ -10,6 +11,7 @@ const EDIT_SUBMIT_LABEL = 'حفظ التعديلات';
 const DELETE_ERROR_MESSAGE = 'تعذّر حذف المعاملة. يرجى المحاولة مرة أخرى.';
 
 let editingId = null;
+let filterControls = null;
 
 const ERROR_MESSAGES = {
   type: 'يرجى اختيار نوع المعاملة.',
@@ -240,7 +242,6 @@ function validateForm(form) {
 function handleSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const list = document.getElementById('transaction-list');
   clearErrors(form);
   const { errors, values } = validateForm(form);
   if (errors.length > 0) {
@@ -277,9 +278,7 @@ function handleSubmit(event) {
     throw error;
   }
   resetFormToAddMode(form);
-  if (list) {
-    renderTransactions(list, loadTransactions());
-  }
+  refreshView();
 }
 
 function deleteConfirmationMessage(transaction) {
@@ -329,7 +328,7 @@ function handleDeleteClick(event) {
       resetFormToAddMode(form);
     }
   }
-  renderTransactions(list, loadTransactions());
+  refreshView();
 }
 
 function init() {
@@ -349,6 +348,18 @@ function init() {
   deleteError.setAttribute('role', 'alert');
   list.after(deleteError);
 
+  filterControls = {
+    type: document.getElementById('filter-type'),
+    month: document.getElementById('filter-month'),
+  };
+  if (filterControls.type) {
+    filterControls.type.addEventListener('change', refreshView);
+  }
+  if (filterControls.month) {
+    filterControls.month.addEventListener('change', refreshView);
+  }
+  ensureNoMatchStatus(list);
+
   updateFormMode(form);
   const cancel = form.querySelector('button.transaction-cancel');
   if (cancel) {
@@ -357,7 +368,7 @@ function init() {
   form.addEventListener('submit', handleSubmit);
   list.addEventListener('click', handleDeleteClick);
   list.addEventListener('click', handleEditClick);
-  renderTransactions(list, loadTransactions());
+  refreshView();
 }
 
 function sortTransactionsByDate(transactions) {
@@ -372,14 +383,93 @@ function sortTransactionsByDate(transactions) {
   });
 }
 
-function renderTransactions(list, transactions = loadTransactions()) {
+function filterTransactions(transactions, type, month) {
+  return (Array.isArray(transactions) ? transactions : []).filter((transaction) => {
+    if ((type === 'expense' || type === 'income') && transaction.type !== type) {
+      return false;
+    }
+    if (typeof month === 'string' && month !== '' && transaction.date.slice(0, 7) !== month) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function calculateTotals(transactions) {
+  let incomeMinor = 0;
+  let expenseMinor = 0;
+  (Array.isArray(transactions) ? transactions : []).forEach((transaction) => {
+    if (transaction.type === 'income') {
+      incomeMinor += transaction.amountMinor;
+    } else if (transaction.type === 'expense') {
+      expenseMinor += transaction.amountMinor;
+    }
+  });
+  return { incomeMinor, expenseMinor, balanceMinor: incomeMinor - expenseMinor };
+}
+
+function renderTotals(transactions) {
+  const totals = calculateTotals(transactions);
+  const values = [
+    [document.getElementById('total-income'), totals.incomeMinor],
+    [document.getElementById('total-expense'), totals.expenseMinor],
+    [document.getElementById('total-balance'), totals.balanceMinor],
+  ];
+  values.forEach(([node, amountMinor]) => {
+    if (node) {
+      node.textContent = formatAmountMinor(amountMinor);
+    }
+  });
+}
+
+function readFilters() {
+  return {
+    type: filterControls && filterControls.type ? filterControls.type.value : '',
+    month: filterControls && filterControls.month ? filterControls.month.value : '',
+  };
+}
+
+function ensureNoMatchStatus(list) {
+  let status = document.getElementById('no-match-status');
+  if (!status) {
+    status = document.createElement('p');
+    status.id = 'no-match-status';
+    status.className = 'no-match-status';
+    status.setAttribute('role', 'status');
+    status.textContent = NO_MATCH_MESSAGE;
+    status.hidden = true;
+    if (list && list.parentNode) {
+      list.parentNode.insertBefore(status, list);
+    }
+  }
+  return status;
+}
+
+function refreshView() {
+  const list = document.getElementById('transaction-list');
+  if (!list) {
+    return;
+  }
+  const stored = loadTransactions();
+  const filters = readFilters();
+  const visible = filterTransactions(stored, filters.type, filters.month);
+  const noMatch = ensureNoMatchStatus(list);
+  const hasNoMatch = stored.length > 0 && visible.length === 0;
+  noMatch.hidden = !hasNoMatch;
+  renderTransactions(list, visible, { suppressEmptyState: hasNoMatch });
+  renderTotals(visible);
+}
+
+function renderTransactions(list, transactions = loadTransactions(), options = {}) {
   list.textContent = '';
   if (!Array.isArray(transactions) || transactions.length === 0) {
-    const emptyState = document.createElement('li');
-    emptyState.className = 'empty-state';
-    emptyState.setAttribute('role', 'status');
-    emptyState.textContent = EMPTY_STATE_MESSAGE;
-    list.appendChild(emptyState);
+    if (!options.suppressEmptyState) {
+      const emptyState = document.createElement('li');
+      emptyState.className = 'empty-state';
+      emptyState.setAttribute('role', 'status');
+      emptyState.textContent = EMPTY_STATE_MESSAGE;
+      list.appendChild(emptyState);
+    }
     return;
   }
   sortTransactionsByDate(transactions).forEach((transaction) => {

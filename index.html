@@ -55,6 +55,21 @@
     </section>
     <section id="transactions" aria-labelledby="transactions-title">
       <h2 id="transactions-title">المعاملات</h2>
+      <div id="transaction-totals" class="totals-row" aria-label="ملخص المعاملات">
+        <span class="total-item">الإيرادات: <span id="total-income">0.00</span></span>
+        <span class="total-item">المصروفات: <span id="total-expense">0.00</span></span>
+        <span class="total-item">الرصيد: <span id="total-balance">0.00</span></span>
+      </div>
+      <div class="filter-row">
+        <label for="filter-type">النوع</label>
+        <select id="filter-type">
+          <option value="">كل الأنواع</option>
+          <option value="expense">مصروف</option>
+          <option value="income">إيراد</option>
+        </select>
+        <label for="filter-month">الشهر</label>
+        <input id="filter-month" type="month">
+      </div>
       <ul id="transaction-list" class="transaction-list"></ul>
     </section>
   </main>

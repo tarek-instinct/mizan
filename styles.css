@@ -120,6 +120,36 @@ button {
   padding: var(--space-sm) var(--space-lg);
 }
 
+.totals-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
+}
+
+.total-item {
+  background-color: var(--color-bg);
+  border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.total-item span {
+  direction: ltr;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  unicode-bidi: isolate;
+}
+
+.no-match-status {
+  color: var(--color-muted);
+  margin-block: var(--space-md);
+}
+
+.no-match-status[hidden] {
+  display: none;
+}
+
 .transaction-list {
   list-style: none;
   margin: 0;
