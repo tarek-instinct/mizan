@@ -3,6 +3,8 @@
 const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
 const KEY = 'mizan.transactions.v1';
 const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
+const DELETE_LABEL = 'حذف المعاملة';
+const DELETE_ERROR_MESSAGE = 'تعذّر حذف المعاملة. يرجى المحاولة مرة أخرى.';
 
 const ERROR_MESSAGES = {
   type: 'يرجى اختيار نوع المعاملة.',
@@ -187,6 +189,50 @@ function handleSubmit(event) {
   }
 }
 
+function deleteConfirmationMessage(transaction) {
+  const type = TYPE_LABELS[transaction.type] || transaction.type;
+  return `هل تريد حذف المعاملة ${type} بتاريخ ${transaction.date} وبمبلغ ${formatAmountMinor(transaction.amountMinor)}؟`;
+}
+
+function handleDeleteClick(event) {
+  const target = event.target;
+  const button = target && target.closest ? target.closest('button.transaction-delete') : null;
+  if (!button) {
+    return;
+  }
+  const list = event.currentTarget;
+  const item = button.closest('li.transaction-item');
+  if (!item) {
+    return;
+  }
+  const id = item.dataset.id;
+  const transaction = loadTransactions().find((candidate) => candidate.id === id);
+  if (!transaction) {
+    return;
+  }
+  if (!window.confirm(deleteConfirmationMessage(transaction))) {
+    return;
+  }
+  const remaining = loadTransactions().filter((candidate) => candidate.id !== id);
+  try {
+    saveTransactions(remaining);
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      const errorNode = list.parentElement.querySelector('[data-error-for="delete"]');
+      if (errorNode) {
+        errorNode.textContent = DELETE_ERROR_MESSAGE;
+      }
+      return;
+    }
+    throw error;
+  }
+  const errorNode = list.parentElement.querySelector('[data-error-for="delete"]');
+  if (errorNode) {
+    errorNode.textContent = '';
+  }
+  renderTransactions(list, loadTransactions());
+}
+
 function init() {
   const form = document.getElementById('transaction-form');
   const list = document.getElementById('transaction-list');
@@ -198,7 +244,14 @@ function init() {
     dateInput.value = todayISO();
     dateInput.defaultValue = dateInput.value;
   }
+  const deleteError = document.createElement('span');
+  deleteError.className = 'field-error';
+  deleteError.setAttribute('data-error-for', 'delete');
+  deleteError.setAttribute('role', 'alert');
+  list.after(deleteError);
+
   form.addEventListener('submit', handleSubmit);
+  list.addEventListener('click', handleDeleteClick);
   renderTransactions(list, loadTransactions());
 }
 
@@ -246,7 +299,13 @@ function renderTransactions(list, transactions = loadTransactions()) {
     note.className = 'transaction-note';
     note.textContent = transaction.note;
 
-    item.append(type, amount, date, note);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'transaction-delete';
+    remove.textContent = DELETE_LABEL;
+    remove.setAttribute('aria-label', `${DELETE_LABEL} بتاريخ ${transaction.date}`);
+
+    item.append(type, amount, date, note, remove);
 
     list.appendChild(item);
   });

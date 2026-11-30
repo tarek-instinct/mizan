@@ -158,6 +158,22 @@ button {
   display: none;
 }
 
+.transaction-delete {
+  background-color: #b42318;
+  font-size: 0.875rem;
+  margin-inline-start: auto;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.transaction-delete:hover {
+  background-color: #912018;
+}
+
+.transaction-delete:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 .empty-state {
   color: var(--color-muted);
   padding-block: var(--space-md);
