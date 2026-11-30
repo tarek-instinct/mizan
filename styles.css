@@ -90,7 +90,24 @@ section h2 {
 }
 
 .form-actions {
+  justify-content: flex-start;
   margin-bottom: 0;
+}
+
+.form-actions button {
+  margin-inline-end: var(--space-sm);
+}
+
+.form-actions button:last-of-type {
+  margin-inline-end: 0;
+}
+
+.transaction-cancel {
+  background-color: var(--color-muted);
+}
+
+.transaction-cancel[hidden] {
+  display: none;
 }
 
 button {

@@ -4,7 +4,12 @@ const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
 const KEY = 'mizan.transactions.v1';
 const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
 const DELETE_LABEL = 'حذف المعاملة';
+const EDIT_LABEL = 'تعديل المعاملة';
+const ADD_SUBMIT_LABEL = 'إضافة المعاملة';
+const EDIT_SUBMIT_LABEL = 'حفظ التعديلات';
 const DELETE_ERROR_MESSAGE = 'تعذّر حذف المعاملة. يرجى المحاولة مرة أخرى.';
+
+let editingId = null;
 
 const ERROR_MESSAGES = {
   type: 'يرجى اختيار نوع المعاملة.',
@@ -135,6 +140,82 @@ function showError(form, field, message) {
   }
 }
 
+function setCategoryValue(form, categoryId) {
+  const select = form.querySelector('[name="categoryId"]');
+  if (!select) {
+    return;
+  }
+  if (categoryId !== '' && !Array.from(select.options).some((option) => option.value === categoryId)) {
+    const option = document.createElement('option');
+    option.value = categoryId;
+    option.textContent = categoryId;
+    select.appendChild(option);
+  }
+  select.value = categoryId;
+}
+
+function updateFormMode(form) {
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) {
+    submit.textContent = editingId === null ? ADD_SUBMIT_LABEL : EDIT_SUBMIT_LABEL;
+  }
+  const cancel = form.querySelector('button.transaction-cancel');
+  if (cancel) {
+    cancel.hidden = editingId === null;
+  }
+}
+
+function enterEditMode(transaction) {
+  const form = document.getElementById('transaction-form');
+  if (!form) {
+    return;
+  }
+  editingId = transaction.id;
+  form.querySelector('[name="type"]').value = transaction.type;
+  form.querySelector('[name="amount"]').value = formatAmountMinor(transaction.amountMinor);
+  form.querySelector('[name="date"]').value = transaction.date;
+  setCategoryValue(form, transaction.categoryId === null ? '' : transaction.categoryId);
+  form.querySelector('[name="note"]').value = transaction.note;
+  clearErrors(form);
+  updateFormMode(form);
+}
+
+function resetFormToAddMode(form) {
+  editingId = null;
+  clearErrors(form);
+  form.reset();
+  const dateInput = form.querySelector('[name="date"]');
+  if (dateInput) {
+    dateInput.value = todayISO();
+    dateInput.defaultValue = dateInput.value;
+  }
+  updateFormMode(form);
+}
+
+function handleCancelClick(event) {
+  const form = event.currentTarget.form;
+  if (form) {
+    resetFormToAddMode(form);
+  }
+}
+
+function handleEditClick(event) {
+  const target = event.target;
+  const button = target && target.closest ? target.closest('button.transaction-edit') : null;
+  if (!button) {
+    return;
+  }
+  const item = button.closest('li.transaction-item');
+  if (!item) {
+    return;
+  }
+  const id = item.dataset.id;
+  const transaction = loadTransactions().find((candidate) => candidate.id === id);
+  if (transaction) {
+    enterEditMode(transaction);
+  }
+}
+
 function validateForm(form) {
   const values = {
     type: form.querySelector('[name="type"]').value,
@@ -166,16 +247,28 @@ function handleSubmit(event) {
     errors.forEach((field) => showError(form, field, ERROR_MESSAGES[field]));
     return;
   }
-  const record = {
-    id: createId(),
+  const fields = {
     type: values.type,
     amountMinor: values.amountMinor,
     date: values.date,
     categoryId: values.categoryId === '' ? null : values.categoryId,
     note: values.note,
   };
+  const current = loadTransactions();
+  let nextList;
+  if (editingId === null) {
+    nextList = [...current, { id: createId(), ...fields }];
+  } else {
+    if (!current.some((transaction) => transaction.id === editingId)) {
+      showError(form, 'form', ERROR_MESSAGES.form);
+      return;
+    }
+    nextList = current.map((transaction) => (
+      transaction.id === editingId ? { ...transaction, ...fields } : transaction
+    ));
+  }
   try {
-    saveTransactions([...loadTransactions(), record]);
+    saveTransactions(nextList);
   } catch (error) {
     if (error && error.name === 'TypeError') {
       showError(form, 'form', ERROR_MESSAGES.form);
@@ -183,7 +276,7 @@ function handleSubmit(event) {
     }
     throw error;
   }
-  form.reset();
+  resetFormToAddMode(form);
   if (list) {
     renderTransactions(list, loadTransactions());
   }
@@ -230,6 +323,12 @@ function handleDeleteClick(event) {
   if (errorNode) {
     errorNode.textContent = '';
   }
+  if (editingId === id) {
+    const form = document.getElementById('transaction-form');
+    if (form) {
+      resetFormToAddMode(form);
+    }
+  }
   renderTransactions(list, loadTransactions());
 }
 
@@ -250,8 +349,14 @@ function init() {
   deleteError.setAttribute('role', 'alert');
   list.after(deleteError);
 
+  updateFormMode(form);
+  const cancel = form.querySelector('button.transaction-cancel');
+  if (cancel) {
+    cancel.addEventListener('click', handleCancelClick);
+  }
   form.addEventListener('submit', handleSubmit);
   list.addEventListener('click', handleDeleteClick);
+  list.addEventListener('click', handleEditClick);
   renderTransactions(list, loadTransactions());
 }
 
@@ -299,13 +404,19 @@ function renderTransactions(list, transactions = loadTransactions()) {
     note.className = 'transaction-note';
     note.textContent = transaction.note;
 
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'transaction-edit';
+    edit.textContent = EDIT_LABEL;
+    edit.setAttribute('aria-label', `${EDIT_LABEL} بتاريخ ${transaction.date}`);
+
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'transaction-delete';
     remove.textContent = DELETE_LABEL;
     remove.setAttribute('aria-label', `${DELETE_LABEL} بتاريخ ${transaction.date}`);
 
-    item.append(type, amount, date, note, remove);
+    item.append(type, amount, date, note, edit, remove);
 
     list.appendChild(item);
   });
