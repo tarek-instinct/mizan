@@ -79,6 +79,20 @@ section h2 {
   padding: var(--space-sm);
 }
 
+.field-error {
+  color: #b42318;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.form-actions {
+  margin-bottom: 0;
+}
+
 button {
   background-color: var(--color-accent);
   border: 0;
@@ -102,6 +116,23 @@ button {
 
 .transaction-list li:last-child {
   border-bottom: 0;
+}
+
+.transaction-item {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.transaction-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.transaction-date,
+.transaction-note {
+  color: var(--color-muted);
 }
 
 .empty-state {

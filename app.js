@@ -2,6 +2,14 @@
 
 const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
 const KEY = 'mizan.transactions.v1';
+const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
+
+const ERROR_MESSAGES = {
+  type: 'يرجى اختيار نوع المعاملة.',
+  amount: 'يرجى إدخال مبلغ صحيح بمنزلتين عشريتين على الأكثر.',
+  date: 'يرجى إدخال تاريخ صحيح.',
+  form: 'تعذّر حفظ المعاملة. يرجى المحاولة مرة أخرى.',
+};
 
 function isValidId(id) {
   if (typeof id !== 'string') {
@@ -32,8 +40,20 @@ function validateTransaction(transaction) {
     && typeof transaction.note === 'string';
 }
 
+function getStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 function loadTransactions() {
-  const raw = window.localStorage.getItem(KEY);
+  const storage = getStorage();
+  if (!storage) {
+    return [];
+  }
+  const raw = storage.getItem(KEY);
   if (raw === null) {
     return [];
   }
@@ -58,24 +78,168 @@ function saveTransactions(list) {
       throw new TypeError('saveTransactions expects every transaction to be valid');
     }
   }
-  window.localStorage.setItem(KEY, JSON.stringify(list));
+  const storage = getStorage();
+  if (!storage) {
+    throw new TypeError('localStorage is unavailable');
+  }
+  storage.setItem(KEY, JSON.stringify(list));
+}
+
+function todayISO() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function parseAmountMinor(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const normalized = text.trim()
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
+    .replace(/\u066B/g, '.');
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(normalized)) {
+    return null;
+  }
+  const parts = normalized.replace(',', '.').split('.');
+  const whole = Number(parts[0]);
+  const fraction = Number((parts[1] || '').padEnd(2, '0'));
+  const amountMinor = whole * 100 + fraction;
+  return Number.isSafeInteger(amountMinor) && amountMinor > 0 ? amountMinor : null;
+}
+
+function formatAmountMinor(amountMinor) {
+  const major = Math.trunc(amountMinor / 100);
+  const minor = Math.abs(amountMinor) % 100;
+  return `${major}.${String(minor).padStart(2, '0')}`;
+}
+
+function createId() {
+  return `txn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function clearErrors(form) {
+  form.querySelectorAll('.field-error').forEach((node) => {
+    node.textContent = '';
+  });
+}
+
+function showError(form, field, message) {
+  const node = form.querySelector(`[data-error-for="${field}"]`);
+  if (node && !node.textContent) {
+    node.textContent = message;
+  }
+}
+
+function validateForm(form) {
+  const values = {
+    type: form.querySelector('[name="type"]').value,
+    amountMinor: parseAmountMinor(form.querySelector('[name="amount"]').value),
+    date: form.querySelector('[name="date"]').value,
+    categoryId: form.querySelector('[name="categoryId"]').value,
+    note: form.querySelector('[name="note"]').value,
+  };
+  const errors = [];
+  if (values.type !== 'expense' && values.type !== 'income') {
+    errors.push('type');
+  }
+  if (values.amountMinor === null) {
+    errors.push('amount');
+  }
+  if (!isValidDate(values.date)) {
+    errors.push('date');
+  }
+  return { errors, values };
+}
+
+function handleSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const list = document.getElementById('transaction-list');
+  clearErrors(form);
+  const { errors, values } = validateForm(form);
+  if (errors.length > 0) {
+    errors.forEach((field) => showError(form, field, ERROR_MESSAGES[field]));
+    return;
+  }
+  const record = {
+    id: createId(),
+    type: values.type,
+    amountMinor: values.amountMinor,
+    date: values.date,
+    categoryId: values.categoryId === '' ? null : values.categoryId,
+    note: values.note,
+  };
+  try {
+    saveTransactions([...loadTransactions(), record]);
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      showError(form, 'form', ERROR_MESSAGES.form);
+      return;
+    }
+    throw error;
+  }
+  form.reset();
+  if (list) {
+    renderTransactions(list, loadTransactions());
+  }
 }
 
 function init() {
+  const form = document.getElementById('transaction-form');
   const list = document.getElementById('transaction-list');
-  if (!list) {
+  if (!form || !list) {
     return;
   }
-  renderTransactions(list);
+  const dateInput = form.querySelector('[name="date"]');
+  if (dateInput && !dateInput.value) {
+    dateInput.value = todayISO();
+    dateInput.defaultValue = dateInput.value;
+  }
+  form.addEventListener('submit', handleSubmit);
+  renderTransactions(list, loadTransactions());
 }
 
-function renderTransactions(list) {
+function renderTransactions(list, transactions = loadTransactions()) {
   list.textContent = '';
-  const emptyState = document.createElement('li');
-  emptyState.className = 'empty-state';
-  emptyState.setAttribute('role', 'status');
-  emptyState.textContent = EMPTY_STATE_MESSAGE;
-  list.appendChild(emptyState);
+  if (!Array.isArray(transactions) || transactions.length === 0) {
+    const emptyState = document.createElement('li');
+    emptyState.className = 'empty-state';
+    emptyState.setAttribute('role', 'status');
+    emptyState.textContent = EMPTY_STATE_MESSAGE;
+    list.appendChild(emptyState);
+    return;
+  }
+  transactions.forEach((transaction) => {
+    const item = document.createElement('li');
+    item.className = 'transaction-item';
+
+    const type = document.createElement('span');
+    type.className = 'transaction-type';
+    type.textContent = TYPE_LABELS[transaction.type] || transaction.type;
+
+    const amount = document.createElement('span');
+    amount.className = 'transaction-amount';
+    amount.textContent = formatAmountMinor(transaction.amountMinor);
+
+    const date = document.createElement('time');
+    date.className = 'transaction-date';
+    date.dateTime = transaction.date;
+    date.textContent = transaction.date;
+
+    item.append(type, amount, date);
+
+    if (transaction.note) {
+      const note = document.createElement('span');
+      note.className = 'transaction-note';
+      note.textContent = transaction.note;
+      item.appendChild(note);
+    }
+
+    list.appendChild(item);
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);

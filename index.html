@@ -15,7 +15,42 @@
   <main>
     <section id="add-transaction" aria-labelledby="add-transaction-title">
       <h2 id="add-transaction-title">إضافة معاملة</h2>
-      <form id="transaction-form"></form>
+      <form id="transaction-form" novalidate>
+        <div class="form-row">
+          <label for="txn-type">النوع</label>
+          <select id="txn-type" name="type">
+            <option value="expense">مصروف</option>
+            <option value="income">إيراد</option>
+          </select>
+          <span class="field-error" data-error-for="type" role="alert"></span>
+        </div>
+        <div class="form-row">
+          <label for="txn-amount">المبلغ</label>
+          <input id="txn-amount" name="amount" type="text" inputmode="decimal" autocomplete="off">
+          <span class="field-error" data-error-for="amount" role="alert"></span>
+        </div>
+        <div class="form-row">
+          <label for="txn-date">التاريخ</label>
+          <input id="txn-date" name="date" type="date">
+          <span class="field-error" data-error-for="date" role="alert"></span>
+        </div>
+        <div class="form-row">
+          <label for="txn-category">التصنيف</label>
+          <select id="txn-category" name="categoryId">
+            <option value="">بدون تصنيف</option>
+          </select>
+          <span class="field-error" data-error-for="categoryId" role="alert"></span>
+        </div>
+        <div class="form-row">
+          <label for="txn-note">الملاحظة</label>
+          <input id="txn-note" name="note" type="text">
+          <span class="field-error" data-error-for="note" role="alert"></span>
+        </div>
+        <div class="form-row form-actions">
+          <button type="submit">إضافة المعاملة</button>
+          <span class="field-error" data-error-for="form" role="alert"></span>
+        </div>
+      </form>
     </section>
     <section id="transactions" aria-labelledby="transactions-title">
       <h2 id="transactions-title">المعاملات</h2>
