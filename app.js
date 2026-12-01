@@ -8,6 +8,16 @@ const KEY_LIMITS = 'mizan.limits.v1';
 const CATEGORY_NAME_ERROR = 'يرجى إدخال اسم تصنيف باللغة العربية.';
 const CATEGORY_DUPLICATE_ERROR = 'هذا التصنيف موجود بالفعل.';
 const CATEGORY_SAVE_ERROR = 'تعذّر حفظ التصنيف. يرجى المحاولة مرة أخرى.';
+const CATEGORY_RENAME_LABEL = 'تعديل الاسم';
+const CATEGORY_RENAME_SAVE_LABEL = 'حفظ الاسم';
+const CATEGORY_RENAME_CANCEL_LABEL = 'إلغاء التعديل';
+const CATEGORY_DELETE_LABEL = 'حذف التصنيف';
+const CATEGORY_DELETE_CONFIRM_LABEL = 'تأكيد الحذف';
+const CATEGORY_DELETE_CANCEL_LABEL = 'إلغاء الحذف';
+const CATEGORY_DELETE_PROMPT = 'هل تريد حذف هذا التصنيف؟';
+const CATEGORY_DELETE_LOAD_ERROR = 'تعذّر قراءة بيانات المعاملات أو الحدود. لم يتم حذف التصنيف.';
+const CATEGORY_DELETE_SAVE_ERROR = 'تعذّر حذف التصنيف. يرجى المحاولة مرة أخرى.';
+const CATEGORY_MISSING_ERROR = 'هذا التصنيف غير موجود.';
 const CATEGORY_EMPTY_MESSAGE = 'لا توجد تصنيفات بعد.';
 const CATEGORY_EMPTY_OPTION = 'بدون تصنيف';
 const CATEGORY_UNKNOWN_OPTION = 'تصنيف غير معروف';
@@ -161,6 +171,75 @@ function saveCategories(list) {
     throw new TypeError('localStorage is unavailable');
   }
   storage.setItem(KEY_CATEGORIES, JSON.stringify(list));
+}
+
+function renameCategory(id, name) {
+  const categories = loadCategories();
+  const existing = categories.find((category) => category.id === id);
+  if (!existing) {
+    return null;
+  }
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  const renamed = { id: existing.id, name: trimmed };
+  if (!validateCategory(renamed)) {
+    return null;
+  }
+  const duplicate = categories.some((category) => category.id !== id
+    && category.name.trim().toLowerCase() === trimmed.toLowerCase());
+  if (duplicate) {
+    return null;
+  }
+  saveCategories(categories.map((category) => (category.id === id ? renamed : category)));
+  return renamed;
+}
+
+function readStoredArray(key) {
+  const storage = getStorage();
+  if (!storage) {
+    return null;
+  }
+  const raw = storage.getItem(key);
+  if (raw === null) {
+    return [];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  return Array.isArray(parsed) ? parsed : null;
+}
+
+function categoryReferenceCounts(id) {
+  const transactions = readStoredArray(KEY);
+  const limits = readStoredArray(KEY_LIMITS);
+  if (transactions === null || limits === null) {
+    return null;
+  }
+  return {
+    transactions: transactions.filter((transaction) => transaction && transaction.categoryId === id).length,
+    limits: limits.filter((limit) => limit && limit.categoryId === id).length,
+  };
+}
+
+function categoryDeleteReferenceMessage(counts) {
+  const transactionLabel = counts.transactions === 1 ? 'معاملة' : 'معاملات';
+  const limitLabel = counts.limits === 1 ? 'حد' : 'حدود';
+  return `لا يمكن حذف هذا التصنيف لأنه مستخدم في ${counts.transactions} ${transactionLabel} و ${counts.limits} ${limitLabel}.`;
+}
+
+function deleteCategory(id) {
+  const counts = categoryReferenceCounts(id);
+  if (counts === null || counts.transactions > 0 || counts.limits > 0) {
+    return null;
+  }
+  const categories = loadCategories();
+  if (!categories.some((category) => category.id === id)) {
+    return null;
+  }
+  saveCategories(categories.filter((category) => category.id !== id));
+  return id;
 }
 
 function isValidMonthKey(month) {
@@ -326,6 +405,71 @@ function renderCategories(list, categories = loadCategories()) {
     name.className = 'category-name';
     name.textContent = category.name;
     item.appendChild(name);
+
+    const controls = document.createElement('span');
+    controls.className = 'category-controls';
+    const renameButton = document.createElement('button');
+    renameButton.type = 'button';
+    renameButton.className = 'category-rename';
+    renameButton.textContent = CATEGORY_RENAME_LABEL;
+    renameButton.setAttribute('aria-label', `${CATEGORY_RENAME_LABEL} ${category.name}`);
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'category-delete';
+    deleteButton.textContent = CATEGORY_DELETE_LABEL;
+    deleteButton.setAttribute('aria-label', `${CATEGORY_DELETE_LABEL} ${category.name}`);
+    controls.append(renameButton, deleteButton);
+    item.appendChild(controls);
+
+    const renameForm = document.createElement('form');
+    renameForm.className = 'category-rename-form';
+    renameForm.noValidate = true;
+    renameForm.hidden = true;
+    const renameInput = document.createElement('input');
+    renameInput.type = 'text';
+    renameInput.name = 'name';
+    renameInput.autocomplete = 'off';
+    renameInput.setAttribute('aria-label', CATEGORY_RENAME_LABEL);
+    const renameSave = document.createElement('button');
+    renameSave.type = 'button';
+    renameSave.className = 'category-rename-save';
+    renameSave.textContent = CATEGORY_RENAME_SAVE_LABEL;
+    const renameCancel = document.createElement('button');
+    renameCancel.type = 'button';
+    renameCancel.className = 'category-rename-cancel';
+    renameCancel.textContent = CATEGORY_RENAME_CANCEL_LABEL;
+    const renameNameError = document.createElement('span');
+    renameNameError.className = 'field-error';
+    renameNameError.setAttribute('data-error-for', 'name');
+    renameNameError.setAttribute('role', 'alert');
+    const renameFormError = document.createElement('span');
+    renameFormError.className = 'field-error';
+    renameFormError.setAttribute('data-error-for', 'category');
+    renameFormError.setAttribute('role', 'alert');
+    renameForm.append(renameInput, renameSave, renameCancel, renameNameError, renameFormError);
+    item.appendChild(renameForm);
+
+    const deletePrompt = document.createElement('span');
+    deletePrompt.className = 'category-delete-prompt';
+    deletePrompt.hidden = true;
+    const deleteMessage = document.createElement('span');
+    deleteMessage.className = 'category-delete-message';
+    deleteMessage.textContent = CATEGORY_DELETE_PROMPT;
+    const deleteConfirm = document.createElement('button');
+    deleteConfirm.type = 'button';
+    deleteConfirm.className = 'category-delete-confirm';
+    deleteConfirm.textContent = CATEGORY_DELETE_CONFIRM_LABEL;
+    const deleteCancel = document.createElement('button');
+    deleteCancel.type = 'button';
+    deleteCancel.className = 'category-delete-cancel';
+    deleteCancel.textContent = CATEGORY_DELETE_CANCEL_LABEL;
+    const deleteError = document.createElement('span');
+    deleteError.className = 'field-error';
+    deleteError.setAttribute('data-error-for', 'delete');
+    deleteError.setAttribute('role', 'alert');
+    deletePrompt.append(deleteMessage, deleteConfirm, deleteCancel, deleteError);
+    item.appendChild(deletePrompt);
+
     list.appendChild(item);
   });
 }
@@ -353,6 +497,223 @@ function handleCategorySubmit(event) {
       return;
     }
     throw error;
+  }
+}
+
+function openCategoryRename(event) {
+  const target = event && event.target;
+  const button = target && target.closest ? target.closest('button.category-rename') : null;
+  if (!button) {
+    return;
+  }
+  const item = button.closest('li.category-item');
+  if (!item) {
+    return;
+  }
+  const form = item.querySelector('.category-rename-form');
+  const input = form ? form.querySelector('[name="name"]') : null;
+  const nameNode = item.querySelector('.category-name');
+  if (form) {
+    clearErrors(form);
+    form.hidden = false;
+  }
+  if (input) {
+    input.value = nameNode ? nameNode.textContent : '';
+    input.defaultValue = input.value;
+    input.focus();
+  }
+  const controls = item.querySelector('.category-controls');
+  if (controls) {
+    controls.hidden = true;
+  }
+  const prompt = item.querySelector('.category-delete-prompt');
+  if (prompt) {
+    prompt.hidden = true;
+  }
+}
+
+function closeCategoryRename(event) {
+  const target = event && event.target;
+  const button = target && target.closest ? target.closest('button.category-rename-cancel') : null;
+  if (!button) {
+    return;
+  }
+  const item = button.closest('li.category-item');
+  if (!item) {
+    return;
+  }
+  const form = item.querySelector('.category-rename-form');
+  if (form) {
+    clearErrors(form);
+    form.hidden = true;
+  }
+  const controls = item.querySelector('.category-controls');
+  if (controls) {
+    controls.hidden = false;
+  }
+}
+
+function handleCategoryRename(event) {
+  if (event && typeof event.preventDefault === 'function') {
+    event.preventDefault();
+  }
+  const target = event && event.target;
+  const form = target && target.closest ? target.closest('.category-rename-form') : null;
+  if (!form) {
+    return;
+  }
+  const item = form.closest('li.category-item');
+  if (!item) {
+    return;
+  }
+  const id = item.dataset.id;
+  const input = form.querySelector('[name="name"]');
+  const name = input ? input.value : '';
+  const list = document.getElementById('category-list');
+  clearErrors(form);
+  const current = loadCategories();
+  if (!current.some((category) => category.id === id)) {
+    showError(form, 'category', CATEGORY_MISSING_ERROR);
+    return;
+  }
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  const candidate = { id, name: trimmed };
+  if (!validateCategory(candidate)) {
+    showError(form, 'name', CATEGORY_NAME_ERROR);
+    return;
+  }
+  if (current.some((category) => category.id !== id
+    && category.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+    showError(form, 'name', CATEGORY_DUPLICATE_ERROR);
+    return;
+  }
+  try {
+    renameCategory(id, trimmed);
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      showError(form, 'category', CATEGORY_SAVE_ERROR);
+      return;
+    }
+    throw error;
+  }
+  renderCategories(list, loadCategories());
+  refreshCategorySelects();
+  refreshView();
+}
+
+function openCategoryDelete(event) {
+  const target = event && event.target;
+  const button = target && target.closest ? target.closest('button.category-delete') : null;
+  if (!button) {
+    return;
+  }
+  const item = button.closest('li.category-item');
+  if (!item) {
+    return;
+  }
+  const prompt = item.querySelector('.category-delete-prompt');
+  if (prompt) {
+    const errorNode = prompt.querySelector('[data-error-for="delete"]');
+    if (errorNode) {
+      errorNode.textContent = '';
+    }
+    prompt.hidden = false;
+  }
+  const controls = item.querySelector('.category-controls');
+  if (controls) {
+    controls.hidden = true;
+  }
+  const form = item.querySelector('.category-rename-form');
+  if (form) {
+    clearErrors(form);
+    form.hidden = true;
+  }
+}
+
+function closeCategoryDelete(event) {
+  const target = event && event.target;
+  const button = target && target.closest ? target.closest('button.category-delete-cancel') : null;
+  if (!button) {
+    return;
+  }
+  const item = button.closest('li.category-item');
+  if (!item) {
+    return;
+  }
+  const prompt = item.querySelector('.category-delete-prompt');
+  if (prompt) {
+    const errorNode = prompt.querySelector('[data-error-for="delete"]');
+    if (errorNode) {
+      errorNode.textContent = '';
+    }
+    prompt.hidden = true;
+  }
+  const controls = item.querySelector('.category-controls');
+  if (controls) {
+    controls.hidden = false;
+  }
+}
+
+function handleCategoryDelete(event) {
+  if (event && typeof event.preventDefault === 'function') {
+    event.preventDefault();
+  }
+  const target = event && event.target;
+  const button = target && target.closest ? target.closest('button.category-delete-confirm') : null;
+  if (!button) {
+    return;
+  }
+  const item = button.closest('li.category-item');
+  if (!item) {
+    return;
+  }
+  const id = item.dataset.id;
+  const prompt = item.querySelector('.category-delete-prompt');
+  const errorNode = prompt ? prompt.querySelector('[data-error-for="delete"]') : null;
+  if (errorNode) {
+    errorNode.textContent = '';
+  }
+  const list = document.getElementById('category-list');
+  const counts = categoryReferenceCounts(id);
+  if (counts === null) {
+    showError(prompt, 'delete', CATEGORY_DELETE_LOAD_ERROR);
+    return;
+  }
+  if (counts.transactions > 0 || counts.limits > 0) {
+    showError(prompt, 'delete', categoryDeleteReferenceMessage(counts));
+    return;
+  }
+  try {
+    deleteCategory(id);
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      showError(prompt, 'delete', CATEGORY_DELETE_SAVE_ERROR);
+      return;
+    }
+    throw error;
+  }
+  renderCategories(list, loadCategories());
+  refreshCategorySelects(id);
+  refreshView();
+}
+
+function handleCategoryAction(event) {
+  const target = event && event.target;
+  if (!target || !target.closest) {
+    return;
+  }
+  if (target.closest('button.category-rename-save')) {
+    handleCategoryRename(event);
+  } else if (target.closest('button.category-delete-confirm')) {
+    handleCategoryDelete(event);
+  } else if (target.closest('button.category-rename')) {
+    openCategoryRename(event);
+  } else if (target.closest('button.category-rename-cancel')) {
+    closeCategoryRename(event);
+  } else if (target.closest('button.category-delete')) {
+    openCategoryDelete(event);
+  } else if (target.closest('button.category-delete-cancel')) {
+    closeCategoryDelete(event);
   }
 }
 
@@ -661,7 +1022,7 @@ function fillCategoryOptions(select, categories = loadCategories(), emptyLabel =
   });
 }
 
-function refreshCategorySelects() {
+function refreshCategorySelects(removedId = null) {
   const categories = loadCategories();
   const form = document.getElementById('transaction-form');
   const categorySelect = form ? form.querySelector('[name="categoryId"]') : null;
@@ -675,7 +1036,7 @@ function refreshCategorySelects() {
   if (categorySelect && selectedCategory) {
     if (Array.from(categorySelect.options).some((option) => option.value === selectedCategory)) {
       categorySelect.value = selectedCategory;
-    } else if (editingId !== null) {
+    } else if (editingId !== null && selectedCategory !== removedId) {
       setCategoryValue(form, selectedCategory);
     }
   }
@@ -888,6 +1249,8 @@ function init() {
   const categoryList = document.getElementById('category-list');
   if (categoryForm && categoryList) {
     categoryForm.addEventListener('submit', handleCategorySubmit);
+    categoryList.addEventListener('click', handleCategoryAction);
+    categoryList.addEventListener('submit', handleCategoryRename);
     renderCategories(categoryList, loadCategories());
   }
   const limitForm = document.getElementById('limit-form');

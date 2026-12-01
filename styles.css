@@ -129,6 +129,65 @@ section h2 {
   text-align: center;
 }
 
+.category-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+.category-controls button,
+.category-rename-form button,
+.category-delete-prompt button {
+  font-size: 0.875rem;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.category-delete,
+.category-delete-confirm {
+  background-color: #b42318;
+}
+
+.category-delete:hover,
+.category-delete-confirm:hover {
+  background-color: #912018;
+}
+
+.category-rename-form,
+.category-delete-prompt {
+  align-items: center;
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.category-rename-form input {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+  padding: var(--space-sm);
+}
+
+.category-rename-form input:focus-visible,
+.category-controls button:focus-visible,
+.category-rename-form button:focus-visible,
+.category-delete-prompt button:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+.category-delete-message {
+  font-weight: 600;
+}
+
+.category-controls[hidden],
+.category-rename-form[hidden],
+.category-delete-prompt[hidden] {
+  display: none;
+}
+
 #limit-amount,
 #limit-month {
   direction: ltr;
