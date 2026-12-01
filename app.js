@@ -163,13 +163,16 @@ function saveCategories(list) {
   storage.setItem(KEY_CATEGORIES, JSON.stringify(list));
 }
 
+function isValidMonthKey(month) {
+  return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+}
+
 function validateLimit(limit) {
   if (limit === null || typeof limit !== 'object' || Array.isArray(limit)) {
     return false;
   }
   return isValidId(limit.categoryId)
-    && typeof limit.month === 'string'
-    && /^\d{4}-\d{2}$/.test(limit.month)
+    && isValidMonthKey(limit.month)
     && Number.isSafeInteger(limit.amountMinor)
     && limit.amountMinor > 0;
 }
@@ -365,7 +368,7 @@ function handleLimitSubmit(event) {
   const amountMinor = amountInput ? parseAmountMinor(amountInput.value) : null;
   const categoryExists = categoryId !== ''
     && loadCategories().some((category) => category.id === categoryId);
-  const monthIsValid = /^\d{4}-\d{2}$/.test(month);
+  const monthIsValid = isValidMonthKey(month);
 
   if (!categoryExists) {
     showError(form, 'categoryId', LIMIT_CATEGORY_ERROR);
@@ -598,7 +601,7 @@ function formatAmountMinor(amountMinor) {
 }
 
 function previousMonthKey(month) {
-  if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+  if (!isValidMonthKey(month)) {
     return null;
   }
   const year = Number(month.slice(0, 4));
