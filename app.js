@@ -219,31 +219,50 @@ function buildBackup() {
 }
 
 function validateBackup(backup) {
+  const reject = () => ({ ok: false, error: BACKUP_INVALID_ERROR });
   if (backup === null || typeof backup !== 'object' || Array.isArray(backup)) {
-    return { ok: false, error: BACKUP_INVALID_ERROR };
+    return reject();
   }
   const keys = Object.keys(backup);
   if (keys.length !== 4 || !keys.includes('version') || !keys.includes('transactions')
     || !keys.includes('categories') || !keys.includes('limits')) {
-    return { ok: false, error: BACKUP_INVALID_ERROR };
+    return reject();
   }
   if (backup.version !== 1
     || !Array.isArray(backup.transactions)
     || !Array.isArray(backup.categories)
     || !Array.isArray(backup.limits)) {
-    return { ok: false, error: BACKUP_INVALID_ERROR };
+    return reject();
   }
-  const groups = [
-    [backup.transactions, validateTransaction],
-    [backup.categories, validateCategory],
-    [backup.limits, validateLimit],
-  ];
-  for (const [list, validate] of groups) {
-    for (let index = 0; index < list.length; index += 1) {
-      if (!validate(list[index])) {
-        return { ok: false, error: BACKUP_INVALID_ERROR };
-      }
+  const categoryIds = new Set();
+  for (let index = 0; index < backup.categories.length; index += 1) {
+    const category = backup.categories[index];
+    if (!validateCategory(category) || categoryIds.has(category.id)) {
+      return reject();
     }
+    categoryIds.add(category.id);
+  }
+  const transactionIds = new Set();
+  for (let index = 0; index < backup.transactions.length; index += 1) {
+    const transaction = backup.transactions[index];
+    if (!validateTransaction(transaction)
+      || transactionIds.has(transaction.id)
+      || (transaction.categoryId !== null && !categoryIds.has(transaction.categoryId))) {
+      return reject();
+    }
+    transactionIds.add(transaction.id);
+  }
+  const limitKeys = new Set();
+  for (let index = 0; index < backup.limits.length; index += 1) {
+    const limit = backup.limits[index];
+    if (!validateLimit(limit) || !categoryIds.has(limit.categoryId)) {
+      return reject();
+    }
+    const limitKey = `${limit.categoryId}|${limit.month}`;
+    if (limitKeys.has(limitKey)) {
+      return reject();
+    }
+    limitKeys.add(limitKey);
   }
   return { ok: true, error: '' };
 }
@@ -444,21 +463,27 @@ function readBackupFile(file) {
 async function handleImportChange(event) {
   const input = event && event.currentTarget;
   const file = input && input.files ? input.files[0] : null;
-  setImportError('');
-  if (!file) {
-    return;
-  }
-  let parsed;
   try {
-    const text = await readBackupFile(file);
-    parsed = JSON.parse(text);
-  } catch (error) {
-    setImportError(BACKUP_READ_ERROR);
-    return;
-  }
-  const result = validateBackup(parsed);
-  if (!result.ok) {
-    setImportError(result.error);
+    setImportError('');
+    if (!file) {
+      return;
+    }
+    let parsed;
+    try {
+      const text = await readBackupFile(file);
+      parsed = JSON.parse(text);
+    } catch (error) {
+      setImportError(BACKUP_READ_ERROR);
+      return;
+    }
+    const result = validateBackup(parsed);
+    if (!result.ok) {
+      setImportError(result.error);
+    }
+  } finally {
+    if (input) {
+      input.value = '';
+    }
   }
 }
 
