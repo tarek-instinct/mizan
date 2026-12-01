@@ -107,7 +107,7 @@ test('step 27.3: Arabic names and formatted totals are sorted by total then by n
     ['قهوة', '1.00'],
   ]);
   reportRows(window).forEach((row) => {
-    assert.equal(row.itemChildren, 2);
+    assert.equal(row.itemChildren, 3);
     assert.equal(row.labelChildren, 0);
   });
   assert.equal(window.document.getElementById('monthly-report-empty').hidden, true);

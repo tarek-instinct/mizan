@@ -370,6 +370,15 @@ function formatAmountMinor(amountMinor) {
   return `${negative ? '-' : ''}${major}.${String(minor).padStart(2, '0')}`;
 }
 
+function sharePercent(categoryMinor, totalMinor) {
+  if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0
+    || !Number.isSafeInteger(categoryMinor) || categoryMinor <= 0) {
+    return 0;
+  }
+  const share = Math.floor((categoryMinor * 100) / totalMinor);
+  return Math.min(100, Math.max(0, share));
+}
+
 function createId() {
   return `txn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -796,7 +805,7 @@ function calculateMonthCategoryTotals(transactions, month, categories) {
   return Array.from(totals, ([categoryId, amountMinor]) => ({ categoryId, amountMinor }));
 }
 
-function renderMonthlyReport(list, emptyNode, totals, categories) {
+function renderMonthlyReport(list, emptyNode, totals, categories, totalMinor) {
   if (!list) {
     return;
   }
@@ -837,6 +846,9 @@ function renderMonthlyReport(list, emptyNode, totals, categories) {
   if (emptyNode) {
     emptyNode.hidden = true;
   }
+  const denominator = totalMinor === undefined
+    ? rows.reduce((sum, row) => sum + row.amountMinor, 0)
+    : totalMinor;
   rows.forEach(({ name, amountMinor }) => {
     const item = document.createElement('li');
     item.className = 'report-row';
@@ -846,7 +858,10 @@ function renderMonthlyReport(list, emptyNode, totals, categories) {
     const amount = document.createElement('span');
     amount.className = 'report-amount';
     amount.textContent = formatAmountMinor(amountMinor);
-    item.append(label, amount);
+    const share = document.createElement('span');
+    share.className = 'report-share';
+    share.textContent = `${sharePercent(amountMinor, denominator)}٪`;
+    item.append(label, amount, share);
     list.appendChild(item);
   });
 }
@@ -903,11 +918,13 @@ function refreshView() {
   renderTransactions(list, visible, { suppressEmptyState: hasNoMatch });
   const categories = loadCategories();
   const monthTotals = calculateMonthCategoryTotals(stored, filters.month, categories);
+  const reportTotalMinor = monthTotals.reduce((sum, row) => sum + row.amountMinor, 0);
   renderMonthlyReport(
     document.getElementById('monthly-report-list'),
     document.getElementById('monthly-report-empty'),
     monthTotals,
     categories,
+    reportTotalMinor,
   );
   const limit = findLimitForMonth(loadLimits(), filters.categoryId, filters.month);
   const spentMinor = limit
