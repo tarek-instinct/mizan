@@ -377,6 +377,12 @@ button {
   margin-block: var(--space-md);
 }
 
+#backup input[type="file"] {
+  direction: ltr;
+  text-align: start;
+  unicode-bidi: isolate;
+}
+
 #backup .backup-status {
   margin-block: var(--space-md);
 }

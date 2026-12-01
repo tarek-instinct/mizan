@@ -28,6 +28,8 @@ const MONTHLY_REPORT_EMPTY_MESSAGE = 'لا توجد مصروفات لعرضها 
 const BACKUP_SUCCESS_MESSAGE = 'تم تصدير النسخة الاحتياطية بنجاح.';
 const BACKUP_ERROR_MESSAGE = 'تعذّر تصدير النسخة الاحتياطية. يرجى المحاولة مرة أخرى.';
 const BACKUP_FILE_PREFIX = 'mizan-backup-';
+const BACKUP_INVALID_ERROR = 'الملف المختار ليس نسخة احتياطية صالحة.';
+const BACKUP_READ_ERROR = 'تعذّر قراءة ملف النسخة الاحتياطية. يرجى اختيار ملف صالح.';
 
 let editingId = null;
 let filterControls = null;
@@ -216,6 +218,36 @@ function buildBackup() {
   };
 }
 
+function validateBackup(backup) {
+  if (backup === null || typeof backup !== 'object' || Array.isArray(backup)) {
+    return { ok: false, error: BACKUP_INVALID_ERROR };
+  }
+  const keys = Object.keys(backup);
+  if (keys.length !== 4 || !keys.includes('version') || !keys.includes('transactions')
+    || !keys.includes('categories') || !keys.includes('limits')) {
+    return { ok: false, error: BACKUP_INVALID_ERROR };
+  }
+  if (backup.version !== 1
+    || !Array.isArray(backup.transactions)
+    || !Array.isArray(backup.categories)
+    || !Array.isArray(backup.limits)) {
+    return { ok: false, error: BACKUP_INVALID_ERROR };
+  }
+  const groups = [
+    [backup.transactions, validateTransaction],
+    [backup.categories, validateCategory],
+    [backup.limits, validateLimit],
+  ];
+  for (const [list, validate] of groups) {
+    for (let index = 0; index < list.length; index += 1) {
+      if (!validate(list[index])) {
+        return { ok: false, error: BACKUP_INVALID_ERROR };
+      }
+    }
+  }
+  return { ok: true, error: '' };
+}
+
 function findLimitForMonth(limits, categoryId, month) {
   if (!Array.isArray(limits) || typeof categoryId !== 'string' || categoryId === ''
     || typeof month !== 'string' || month === '') {
@@ -387,6 +419,46 @@ function handleExportClick() {
     if (objectUrl !== null && typeof window.URL.revokeObjectURL === 'function') {
       window.URL.revokeObjectURL(objectUrl);
     }
+  }
+}
+
+function setImportError(message) {
+  const node = document.querySelector('#backup [data-error-for="import"]');
+  if (node) {
+    node.textContent = message;
+  }
+}
+
+function readBackupFile(file) {
+  if (file && typeof file.text === 'function') {
+    return file.text();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new window.FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error || new Error('backup read failed'));
+    reader.readAsText(file);
+  });
+}
+
+async function handleImportChange(event) {
+  const input = event && event.currentTarget;
+  const file = input && input.files ? input.files[0] : null;
+  setImportError('');
+  if (!file) {
+    return;
+  }
+  let parsed;
+  try {
+    const text = await readBackupFile(file);
+    parsed = JSON.parse(text);
+  } catch (error) {
+    setImportError(BACKUP_READ_ERROR);
+    return;
+  }
+  const result = validateBackup(parsed);
+  if (!result.ok) {
+    setImportError(result.error);
   }
 }
 
@@ -714,6 +786,10 @@ function init() {
   const exportButton = document.getElementById('export-backup');
   if (exportButton) {
     exportButton.addEventListener('click', handleExportClick);
+  }
+  const importInput = document.getElementById('import-backup');
+  if (importInput) {
+    importInput.addEventListener('change', handleImportChange);
   }
   const form = document.getElementById('transaction-form');
   const list = document.getElementById('transaction-list');
