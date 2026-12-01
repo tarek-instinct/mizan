@@ -24,6 +24,7 @@ const EDIT_LABEL = 'تعديل المعاملة';
 const ADD_SUBMIT_LABEL = 'إضافة المعاملة';
 const EDIT_SUBMIT_LABEL = 'حفظ التعديلات';
 const DELETE_ERROR_MESSAGE = 'تعذّر حذف المعاملة. يرجى المحاولة مرة أخرى.';
+const MONTHLY_REPORT_EMPTY_MESSAGE = 'لا توجد مصروفات لعرضها في هذا الشهر.';
 
 let editingId = null;
 let filterControls = null;
@@ -771,6 +772,85 @@ function calculateCategoryMonthExpenses(transactions, categoryId, month) {
   }, 0);
 }
 
+function calculateMonthCategoryTotals(transactions, month, categories) {
+  if (!Array.isArray(transactions) || typeof month !== 'string' || month === '') {
+    return [];
+  }
+  const hasCategories = Array.isArray(categories);
+  const totals = new Map();
+  transactions.forEach((transaction) => {
+    if (!transaction || transaction.type !== 'expense'
+      || typeof transaction.date !== 'string' || transaction.date.slice(0, 7) !== month
+      || !Number.isSafeInteger(transaction.amountMinor) || transaction.amountMinor <= 0) {
+      return;
+    }
+    let categoryId = typeof transaction.categoryId === 'string' && transaction.categoryId !== ''
+      ? transaction.categoryId
+      : null;
+    if (hasCategories && categoryId !== null
+      && !categories.some((category) => category && category.id === categoryId)) {
+      categoryId = null;
+    }
+    totals.set(categoryId, (totals.get(categoryId) || 0) + transaction.amountMinor);
+  });
+  return Array.from(totals, ([categoryId, amountMinor]) => ({ categoryId, amountMinor }));
+}
+
+function renderMonthlyReport(list, emptyNode, totals, categories) {
+  if (!list) {
+    return;
+  }
+  list.textContent = '';
+  const known = new Map();
+  (Array.isArray(categories) ? categories : []).forEach((category) => {
+    if (category && typeof category.id === 'string' && typeof category.name === 'string') {
+      known.set(category.id, category.name);
+    }
+  });
+  const rows = (Array.isArray(totals) ? totals : [])
+    .filter((row) => row && Number.isSafeInteger(row.amountMinor) && row.amountMinor > 0)
+    .map((row) => ({
+      name: row.categoryId === null
+        ? CATEGORY_EMPTY_OPTION
+        : (known.get(row.categoryId) || CATEGORY_EMPTY_OPTION),
+      amountMinor: row.amountMinor,
+    }))
+    .sort((left, right) => {
+      if (left.amountMinor !== right.amountMinor) {
+        return right.amountMinor - left.amountMinor;
+      }
+      if (left.name < right.name) {
+        return -1;
+      }
+      if (left.name > right.name) {
+        return 1;
+      }
+      return 0;
+    });
+  if (rows.length === 0) {
+    if (emptyNode) {
+      emptyNode.textContent = MONTHLY_REPORT_EMPTY_MESSAGE;
+      emptyNode.hidden = false;
+    }
+    return;
+  }
+  if (emptyNode) {
+    emptyNode.hidden = true;
+  }
+  rows.forEach(({ name, amountMinor }) => {
+    const item = document.createElement('li');
+    item.className = 'report-row';
+    const label = document.createElement('span');
+    label.className = 'report-category';
+    label.textContent = name;
+    const amount = document.createElement('span');
+    amount.className = 'report-amount';
+    amount.textContent = formatAmountMinor(amountMinor);
+    item.append(label, amount);
+    list.appendChild(item);
+  });
+}
+
 function renderTotals(transactions) {
   const totals = calculateTotals(transactions);
   const values = [
@@ -821,12 +901,20 @@ function refreshView() {
   const hasNoMatch = stored.length > 0 && visible.length === 0;
   noMatch.hidden = !hasNoMatch;
   renderTransactions(list, visible, { suppressEmptyState: hasNoMatch });
+  const categories = loadCategories();
+  const monthTotals = calculateMonthCategoryTotals(stored, filters.month, categories);
+  renderMonthlyReport(
+    document.getElementById('monthly-report-list'),
+    document.getElementById('monthly-report-empty'),
+    monthTotals,
+    categories,
+  );
   const limit = findLimitForMonth(loadLimits(), filters.categoryId, filters.month);
   const spentMinor = limit
     ? calculateCategoryMonthExpenses(stored, limit.categoryId, limit.month)
     : 0;
   const category = limit
-    ? loadCategories().find((candidate) => candidate.id === limit.categoryId)
+    ? categories.find((candidate) => candidate.id === limit.categoryId)
     : null;
   renderLimitWarning(ensureLimitWarning(list), category, spentMinor, limit ? limit.amountMinor : 0);
   renderTotals(visible);
