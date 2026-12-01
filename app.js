@@ -30,6 +30,7 @@ const BACKUP_ERROR_MESSAGE = 'تعذّر تصدير النسخة الاحتيا�
 const BACKUP_FILE_PREFIX = 'mizan-backup-';
 const BACKUP_INVALID_ERROR = 'الملف المختار ليس نسخة احتياطية صالحة.';
 const BACKUP_READ_ERROR = 'تعذّر قراءة ملف النسخة الاحتياطية. يرجى اختيار ملف صالح.';
+const BACKUP_IMPORT_SAVE_ERROR = 'تعذّر استيراد النسخة الاحتياطية. لم يتم تغيير بياناتك.';
 
 let editingId = null;
 let filterControls = null;
@@ -419,6 +420,26 @@ function setBackupStatus(node, message) {
   node.hidden = false;
 }
 
+function clearBackupStatus(node) {
+  if (!node) {
+    return;
+  }
+  node.textContent = '';
+  node.hidden = true;
+}
+
+function renderImportSummary(node, counts) {
+  if (!node) {
+    return;
+  }
+  const values = counts && typeof counts === 'object' ? counts : {};
+  const transactions = Number.isSafeInteger(values.transactions) ? values.transactions : 0;
+  const categories = Number.isSafeInteger(values.categories) ? values.categories : 0;
+  const limits = Number.isSafeInteger(values.limits) ? values.limits : 0;
+  node.textContent = `تم استيراد النسخة الاحتياطية بنجاح: ${transactions} معاملات، و ${categories} تصنيفات، و ${limits} حدود.`;
+  node.hidden = false;
+}
+
 function handleExportClick() {
   const status = document.getElementById('backup-status');
   let objectUrl = null;
@@ -460,10 +481,58 @@ function readBackupFile(file) {
   });
 }
 
+function applyImportedBackup(backup) {
+  const storage = getStorage();
+  const keys = [KEY, KEY_CATEGORIES, KEY_LIMITS];
+  const previous = keys.map((key) => (storage ? storage.getItem(key) : null));
+  const restore = () => {
+    if (!storage) {
+      return;
+    }
+    keys.forEach((key, index) => {
+      try {
+        if (previous[index] === null) {
+          if (typeof storage.removeItem === 'function') {
+            storage.removeItem(key);
+          }
+        } else {
+          storage.setItem(key, previous[index]);
+        }
+      } catch {
+      }
+    });
+  };
+  try {
+    saveTransactions(backup.transactions);
+    saveCategories(backup.categories);
+    saveLimits(backup.limits);
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      restore();
+      setImportError(BACKUP_IMPORT_SAVE_ERROR);
+      return false;
+    }
+    throw error;
+  }
+  refreshCategorySelects();
+  refreshView();
+  return true;
+}
+
+function importConfirmationMessage(counts) {
+  const values = counts && typeof counts === 'object' ? counts : {};
+  const transactions = Number.isSafeInteger(values.transactions) ? values.transactions : 0;
+  const categories = Number.isSafeInteger(values.categories) ? values.categories : 0;
+  const limits = Number.isSafeInteger(values.limits) ? values.limits : 0;
+  return `سيتم استبدال بياناتك الحالية بـ ${transactions} معاملات و ${categories} تصنيفات و ${limits} حدود. هل تريد المتابعة؟`;
+}
+
 async function handleImportChange(event) {
   const input = event && event.currentTarget;
   const file = input && input.files ? input.files[0] : null;
+  const status = document.getElementById('backup-status');
   try {
+    clearBackupStatus(status);
     setImportError('');
     if (!file) {
       return;
@@ -479,6 +548,18 @@ async function handleImportChange(event) {
     const result = validateBackup(parsed);
     if (!result.ok) {
       setImportError(result.error);
+      return;
+    }
+    const counts = {
+      transactions: parsed.transactions.length,
+      categories: parsed.categories.length,
+      limits: parsed.limits.length,
+    };
+    if (!window.confirm(importConfirmationMessage(counts))) {
+      return;
+    }
+    if (applyImportedBackup(parsed)) {
+      renderImportSummary(status, counts);
     }
   } finally {
     if (input) {
