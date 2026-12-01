@@ -50,6 +50,7 @@ const ERROR_MESSAGES = {
   type: 'يرجى اختيار نوع المعاملة.',
   amount: 'يرجى إدخال مبلغ صحيح بمنزلتين عشريتين على الأكثر.',
   date: 'يرجى إدخال تاريخ صحيح.',
+  categoryId: CATEGORY_MISSING_ERROR,
   form: 'تعذّر حفظ المعاملة. يرجى المحاولة مرة أخرى.',
 };
 
@@ -1148,6 +1149,19 @@ function validateForm(form) {
   }
   if (!isValidDate(values.date)) {
     errors.push('date');
+  }
+  if (values.categoryId !== '') {
+    const categoryExists = loadCategories().some((category) => category.id === values.categoryId);
+    if (!categoryExists) {
+      if (editingId === null) {
+        errors.push('categoryId');
+      } else {
+        const original = loadTransactions().find((transaction) => transaction.id === editingId);
+        if (original && original.categoryId !== values.categoryId) {
+          errors.push('categoryId');
+        }
+      }
+    }
   }
   return { errors, values };
 }

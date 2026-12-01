@@ -8,12 +8,16 @@ const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const KEY = 'mizan.transactions.v1';
+const CAT_KEY = 'mizan.categories.v1';
 const ARABIC = /[\u0600-\u06FF]/;
 
-function loadApp(storedValue) {
+function loadApp(storedValue, categoriesValue) {
   const dom = new JSDOM(html, { url: 'https://mizan.local/', runScripts: 'outside-only' });
   if (storedValue !== undefined) {
     dom.window.localStorage.setItem(KEY, storedValue);
+  }
+  if (categoriesValue !== undefined) {
+    dom.window.localStorage.setItem(CAT_KEY, categoriesValue);
   }
   dom.window.eval(`${appSource}\nwindow.__mizan = { init, loadTransactions, parseAmountMinor, todayISO };`);
   dom.window.__mizan.init();
@@ -91,12 +95,9 @@ test('step 9.2: a new record is appended to existing stored transactions', () =>
 });
 
 test('step 9.2: a non-empty category becomes a string categoryId', () => {
-  const window = loadApp();
+  const window = loadApp(undefined, JSON.stringify([{ id: 'cat-groceries', name: 'مشتريات' }]));
   const select = window.document.querySelector('[name="categoryId"]');
-  const option = window.document.createElement('option');
-  option.value = 'cat-groceries';
-  option.textContent = 'مشتريات';
-  select.appendChild(option);
+  assert.ok(Array.from(select.options).some((option) => option.value === 'cat-groceries'));
   submit(window, { categoryId: 'cat-groceries' });
   assert.equal(stored(window)[0].categoryId, 'cat-groceries');
 });
