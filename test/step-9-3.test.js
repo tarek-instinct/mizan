@@ -1,1 +1,1 @@
-require('./test-add-form-validation');
+require('./step-9-6.test');
