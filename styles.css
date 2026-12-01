@@ -367,3 +367,20 @@ button {
 #monthly-report .report-compare[hidden] {
   display: none;
 }
+
+#backup {
+  text-align: right;
+}
+
+#backup .backup-help {
+  color: var(--color-muted);
+  margin-block: var(--space-md);
+}
+
+#backup .backup-status {
+  margin-block: var(--space-md);
+}
+
+#backup .backup-status[hidden] {
+  display: none;
+}

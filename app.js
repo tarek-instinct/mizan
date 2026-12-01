@@ -25,6 +25,9 @@ const ADD_SUBMIT_LABEL = 'إضافة المعاملة';
 const EDIT_SUBMIT_LABEL = 'حفظ التعديلات';
 const DELETE_ERROR_MESSAGE = 'تعذّر حذف المعاملة. يرجى المحاولة مرة أخرى.';
 const MONTHLY_REPORT_EMPTY_MESSAGE = 'لا توجد مصروفات لعرضها في هذا الشهر.';
+const BACKUP_SUCCESS_MESSAGE = 'تم تصدير النسخة الاحتياطية بنجاح.';
+const BACKUP_ERROR_MESSAGE = 'تعذّر تصدير النسخة الاحتياطية. يرجى المحاولة مرة أخرى.';
+const BACKUP_FILE_PREFIX = 'mizan-backup-';
 
 let editingId = null;
 let filterControls = null;
@@ -204,6 +207,15 @@ function saveLimits(list) {
   storage.setItem(KEY_LIMITS, JSON.stringify(list));
 }
 
+function buildBackup() {
+  return {
+    version: 1,
+    transactions: loadTransactions(),
+    categories: loadCategories(),
+    limits: loadLimits(),
+  };
+}
+
 function findLimitForMonth(limits, categoryId, month) {
   if (!Array.isArray(limits) || typeof categoryId !== 'string' || categoryId === ''
     || typeof month !== 'string' || month === '') {
@@ -342,6 +354,40 @@ function todayISO() {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function backupFileName() {
+  return `${BACKUP_FILE_PREFIX}${todayISO()}.json`;
+}
+
+function setBackupStatus(node, message) {
+  if (!node) {
+    return;
+  }
+  node.textContent = message;
+  node.hidden = false;
+}
+
+function handleExportClick() {
+  const status = document.getElementById('backup-status');
+  let objectUrl = null;
+  try {
+    const blob = new window.Blob([JSON.stringify(buildBackup())], { type: 'application/json' });
+    objectUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = backupFileName();
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setBackupStatus(status, BACKUP_SUCCESS_MESSAGE);
+  } catch (error) {
+    setBackupStatus(status, BACKUP_ERROR_MESSAGE);
+  } finally {
+    if (objectUrl !== null && typeof window.URL.revokeObjectURL === 'function') {
+      window.URL.revokeObjectURL(objectUrl);
+    }
+  }
 }
 
 function parseAmountMinor(text) {
@@ -664,6 +710,10 @@ function init() {
   if (limitForm) {
     fillCategoryOptions(limitForm.querySelector('[name="categoryId"]'), loadCategories(), LIMIT_CATEGORY_EMPTY_OPTION);
     limitForm.addEventListener('submit', handleLimitSubmit);
+  }
+  const exportButton = document.getElementById('export-backup');
+  if (exportButton) {
+    exportButton.addEventListener('click', handleExportClick);
   }
   const form = document.getElementById('transaction-form');
   const list = document.getElementById('transaction-list');
