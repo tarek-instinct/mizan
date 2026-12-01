@@ -68,6 +68,32 @@
       </form>
       <ul id="category-list" class="category-list"></ul>
     </section>
+    <section id="limits" aria-labelledby="limits-title">
+      <h2 id="limits-title">الحدود الشهرية</h2>
+      <form id="limit-form" novalidate>
+        <div class="form-row">
+          <label for="limit-category">التصنيف</label>
+          <select id="limit-category" name="categoryId">
+            <option value="">اختر تصنيفًا</option>
+          </select>
+          <span class="field-error" data-error-for="categoryId" role="alert"></span>
+        </div>
+        <div class="form-row">
+          <label for="limit-month">الشهر</label>
+          <input id="limit-month" name="month" type="month">
+          <span class="field-error" data-error-for="month" role="alert"></span>
+        </div>
+        <div class="form-row">
+          <label for="limit-amount">الحد المالي</label>
+          <input id="limit-amount" name="amount" type="text" inputmode="decimal" autocomplete="off">
+          <span class="field-error" data-error-for="amount" role="alert"></span>
+        </div>
+        <div class="form-row form-actions">
+          <button type="submit">حفظ الحد</button>
+          <span class="field-error" data-error-for="form" role="alert"></span>
+        </div>
+      </form>
+    </section>
     <section id="transactions" aria-labelledby="transactions-title">
       <h2 id="transactions-title">المعاملات</h2>
       <div id="transaction-totals" class="totals-row" aria-label="ملخص المعاملات">
@@ -89,6 +115,7 @@
           <option value="">كل التصنيفات</option>
         </select>
       </div>
+      <p id="limit-warning" class="limit-warning" role="alert" hidden></p>
       <ul id="transaction-list" class="transaction-list"></ul>
     </section>
   </main>

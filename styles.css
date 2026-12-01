@@ -129,6 +129,12 @@ section h2 {
   text-align: center;
 }
 
+#limit-amount,
+#limit-month {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .form-actions {
   justify-content: flex-start;
   margin-bottom: 0;
@@ -213,6 +219,21 @@ button {
 }
 
 .no-match-status[hidden] {
+  display: none;
+}
+
+.limit-warning {
+  background-color: #fff4f2;
+  border-inline-start: 4px solid #b42318;
+  border-radius: var(--radius);
+  color: #912018;
+  font-weight: 600;
+  margin-block: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  text-align: right;
+}
+
+.limit-warning[hidden] {
   display: none;
 }
 

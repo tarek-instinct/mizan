@@ -4,6 +4,7 @@ const EMPTY_STATE_MESSAGE = 'لا توجد معاملات بعد.';
 const NO_MATCH_MESSAGE = 'لا توجد معاملات مطابقة للفلاتر الحالية.';
 const KEY = 'mizan.transactions.v1';
 const KEY_CATEGORIES = 'mizan.categories.v1';
+const KEY_LIMITS = 'mizan.limits.v1';
 const CATEGORY_NAME_ERROR = 'يرجى إدخال اسم تصنيف باللغة العربية.';
 const CATEGORY_DUPLICATE_ERROR = 'هذا التصنيف موجود بالفعل.';
 const CATEGORY_SAVE_ERROR = 'تعذّر حفظ التصنيف. يرجى المحاولة مرة أخرى.';
@@ -11,6 +12,11 @@ const CATEGORY_EMPTY_MESSAGE = 'لا توجد تصنيفات بعد.';
 const CATEGORY_EMPTY_OPTION = 'بدون تصنيف';
 const CATEGORY_UNKNOWN_OPTION = 'تصنيف غير معروف';
 const CATEGORY_FILTER_ALL = 'كل التصنيفات';
+const LIMIT_CATEGORY_EMPTY_OPTION = 'اختر تصنيفًا';
+const LIMIT_CATEGORY_ERROR = 'يرجى اختيار تصنيف محفوظ.';
+const LIMIT_MONTH_ERROR = 'يرجى إدخال شهر صحيح.';
+const LIMIT_AMOUNT_ERROR = 'يرجى إدخال مبلغ حد صحيح بمنزلتين عشريتين على الأكثر.';
+const LIMIT_SAVE_ERROR = 'تعذّر حفظ الحد. يرجى المحاولة مرة أخرى.';
 const ARABIC_NAME_PATTERN = /^[\u0600-\u06FF\s]+$/u;
 const TYPE_LABELS = { expense: 'مصروف', income: 'إيراد' };
 const DELETE_LABEL = 'حذف المعاملة';
@@ -149,6 +155,63 @@ function saveCategories(list) {
   storage.setItem(KEY_CATEGORIES, JSON.stringify(list));
 }
 
+function validateLimit(limit) {
+  if (limit === null || typeof limit !== 'object' || Array.isArray(limit)) {
+    return false;
+  }
+  return isValidId(limit.categoryId)
+    && typeof limit.month === 'string'
+    && /^\d{4}-\d{2}$/.test(limit.month)
+    && Number.isSafeInteger(limit.amountMinor)
+    && limit.amountMinor > 0;
+}
+
+function loadLimits() {
+  const storage = getStorage();
+  if (!storage) {
+    return [];
+  }
+  const raw = storage.getItem(KEY_LIMITS);
+  if (raw === null) {
+    return [];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter(validateLimit);
+}
+
+function saveLimits(list) {
+  if (!Array.isArray(list)) {
+    throw new TypeError('saveLimits expects an array of limits');
+  }
+  for (let index = 0; index < list.length; index += 1) {
+    if (!validateLimit(list[index])) {
+      throw new TypeError('saveLimits expects every limit to be valid');
+    }
+  }
+  const storage = getStorage();
+  if (!storage) {
+    throw new TypeError('localStorage is unavailable');
+  }
+  storage.setItem(KEY_LIMITS, JSON.stringify(list));
+}
+
+function findLimitForMonth(limits, categoryId, month) {
+  if (!Array.isArray(limits) || typeof categoryId !== 'string' || categoryId === ''
+    || typeof month !== 'string' || month === '') {
+    return null;
+  }
+  return limits.find((limit) => validateLimit(limit)
+    && limit.categoryId === categoryId && limit.month === month) || null;
+}
+
 function addCategory(form) {
   if (!form) {
     return null;
@@ -222,6 +285,55 @@ function handleCategorySubmit(event) {
     }
     throw error;
   }
+}
+
+function handleLimitSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  clearErrors(form);
+  const select = form.querySelector('[name="categoryId"]');
+  const monthInput = form.querySelector('[name="month"]');
+  const amountInput = form.querySelector('[name="amount"]');
+  const categoryId = select ? select.value : '';
+  const month = monthInput ? monthInput.value.trim() : '';
+  const amountMinor = amountInput ? parseAmountMinor(amountInput.value) : null;
+  const categoryExists = categoryId !== ''
+    && loadCategories().some((category) => category.id === categoryId);
+  const monthIsValid = /^\d{4}-\d{2}$/.test(month);
+
+  if (!categoryExists) {
+    showError(form, 'categoryId', LIMIT_CATEGORY_ERROR);
+  }
+  if (!monthIsValid) {
+    showError(form, 'month', LIMIT_MONTH_ERROR);
+  }
+  if (amountMinor === null) {
+    showError(form, 'amount', LIMIT_AMOUNT_ERROR);
+  }
+  if (!categoryExists || !monthIsValid || amountMinor === null) {
+    return;
+  }
+
+  const limit = { categoryId, month, amountMinor };
+  if (!validateLimit(limit)) {
+    showError(form, 'form', LIMIT_AMOUNT_ERROR);
+    return;
+  }
+  const remaining = loadLimits().filter((existing) => existing.categoryId !== categoryId
+    || existing.month !== month);
+  try {
+    saveLimits([...remaining, limit]);
+  } catch (error) {
+    if (error && error.name === 'TypeError') {
+      showError(form, 'form', LIMIT_SAVE_ERROR);
+      return;
+    }
+    throw error;
+  }
+  if (amountInput) {
+    amountInput.value = '';
+  }
+  refreshView();
 }
 
 function todayISO() {
@@ -302,6 +414,9 @@ function refreshCategorySelects() {
   const selectedCategory = categorySelect ? categorySelect.value : '';
   const filterSelect = filterControls && filterControls.category;
   const selectedFilter = filterSelect ? filterSelect.value : '';
+  const limitForm = document.getElementById('limit-form');
+  const limitSelect = limitForm ? limitForm.querySelector('[name="categoryId"]') : null;
+  const selectedLimit = limitSelect ? limitSelect.value : '';
   fillCategoryOptions(categorySelect, categories, CATEGORY_EMPTY_OPTION);
   if (categorySelect && selectedCategory) {
     if (Array.from(categorySelect.options).some((option) => option.value === selectedCategory)) {
@@ -315,6 +430,11 @@ function refreshCategorySelects() {
     filterSelect.value = Array.from(filterSelect.options).some((option) => option.value === selectedFilter)
       ? selectedFilter
       : '';
+  }
+  fillCategoryOptions(limitSelect, categories, LIMIT_CATEGORY_EMPTY_OPTION);
+  if (limitSelect && selectedLimit
+    && Array.from(limitSelect.options).some((option) => option.value === selectedLimit)) {
+    limitSelect.value = selectedLimit;
   }
 }
 
@@ -516,6 +636,11 @@ function init() {
     categoryForm.addEventListener('submit', handleCategorySubmit);
     renderCategories(categoryList, loadCategories());
   }
+  const limitForm = document.getElementById('limit-form');
+  if (limitForm) {
+    fillCategoryOptions(limitForm.querySelector('[name="categoryId"]'), loadCategories(), LIMIT_CATEGORY_EMPTY_OPTION);
+    limitForm.addEventListener('submit', handleLimitSubmit);
+  }
   const form = document.getElementById('transaction-form');
   const list = document.getElementById('transaction-list');
   if (!form || !list) {
@@ -549,6 +674,7 @@ function init() {
     filterControls.category.addEventListener('change', refreshView);
   }
   ensureNoMatchStatus(list);
+  ensureLimitWarning(list);
 
   updateFormMode(form);
   const cancel = form.querySelector('button.transaction-cancel');
@@ -601,6 +727,50 @@ function calculateTotals(transactions) {
   return { incomeMinor, expenseMinor, balanceMinor: incomeMinor - expenseMinor };
 }
 
+function limitWarningText(category, spentMinor, limitMinor) {
+  const name = category && typeof category.name === 'string' ? category.name : 'التصنيف';
+  return `تم تجاوز الحد المحدد لتصنيف ${name}: بلغت المصروفات ${formatAmountMinor(spentMinor)}، بينما بلغ الحد ${formatAmountMinor(limitMinor)}.`;
+}
+
+function renderLimitWarning(node, category, spentMinor, limitMinor) {
+  if (!node) {
+    return;
+  }
+  const exceeded = Number.isSafeInteger(spentMinor) && Number.isSafeInteger(limitMinor)
+    && limitMinor > 0 && spentMinor > limitMinor;
+  node.hidden = !exceeded;
+  node.textContent = exceeded ? limitWarningText(category, spentMinor, limitMinor) : '';
+}
+
+function ensureLimitWarning(list) {
+  let node = document.getElementById('limit-warning');
+  if (!node) {
+    node = document.createElement('p');
+    node.id = 'limit-warning';
+  }
+  if (list && list.parentNode && node.nextElementSibling !== list) {
+    list.parentNode.insertBefore(node, list);
+  }
+  node.className = 'limit-warning';
+  node.setAttribute('role', 'alert');
+  return node;
+}
+
+function calculateCategoryMonthExpenses(transactions, categoryId, month) {
+  if (!Array.isArray(transactions) || typeof categoryId !== 'string' || categoryId === ''
+    || typeof month !== 'string' || month === '') {
+    return 0;
+  }
+  return transactions.reduce((total, transaction) => {
+    if (transaction && transaction.type === 'expense' && transaction.categoryId === categoryId
+      && typeof transaction.date === 'string' && transaction.date.slice(0, 7) === month
+      && Number.isSafeInteger(transaction.amountMinor)) {
+      return total + transaction.amountMinor;
+    }
+    return total;
+  }, 0);
+}
+
 function renderTotals(transactions) {
   const totals = calculateTotals(transactions);
   const values = [
@@ -651,6 +821,14 @@ function refreshView() {
   const hasNoMatch = stored.length > 0 && visible.length === 0;
   noMatch.hidden = !hasNoMatch;
   renderTransactions(list, visible, { suppressEmptyState: hasNoMatch });
+  const limit = findLimitForMonth(loadLimits(), filters.categoryId, filters.month);
+  const spentMinor = limit
+    ? calculateCategoryMonthExpenses(stored, limit.categoryId, limit.month)
+    : 0;
+  const category = limit
+    ? loadCategories().find((candidate) => candidate.id === limit.categoryId)
+    : null;
+  renderLimitWarning(ensureLimitWarning(list), category, spentMinor, limit ? limit.amountMinor : 0);
   renderTotals(visible);
 }
 
