@@ -165,7 +165,9 @@ test('step 32.2: accepted backup is applied through the save helpers with all-or
     assert.ok(body[0].includes(helper), `${helper} is used`);
   }
   assert.match(body[0], /getItem\(key\)/, 'the three keys are snapshotted before writing');
-  assert.match(body[0], /error\.name === 'TypeError'/);
+  assert.match(body[0], /const restored = restore\(\)/);
+  assert.match(body[0], /BACKUP_RESTORE_ERROR/);
+  assert.doesNotMatch(body[0], /error\.name === 'TypeError'/);
   assert.match(body[0], /setImportError\(/);
   assert.ok(body[0].indexOf('saveTransactions(') < body[0].indexOf('saveCategories('));
   assert.ok(body[0].indexOf('saveCategories(') < body[0].indexOf('saveLimits('));

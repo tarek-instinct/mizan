@@ -31,6 +31,7 @@ const BACKUP_FILE_PREFIX = 'mizan-backup-';
 const BACKUP_INVALID_ERROR = 'الملف المختار ليس نسخة احتياطية صالحة.';
 const BACKUP_READ_ERROR = 'تعذّر قراءة ملف النسخة الاحتياطية. يرجى اختيار ملف صالح.';
 const BACKUP_IMPORT_SAVE_ERROR = 'تعذّر استيراد النسخة الاحتياطية. لم يتم تغيير بياناتك.';
+const BACKUP_RESTORE_ERROR = 'تعذّر استيراد النسخة الاحتياطية، ولم تكتمل استعادة بياناتك السابقة. يرجى مراجعة بياناتك.';
 
 let editingId = null;
 let filterControls = null;
@@ -487,32 +488,34 @@ function applyImportedBackup(backup) {
   const previous = keys.map((key) => (storage ? storage.getItem(key) : null));
   const restore = () => {
     if (!storage) {
-      return;
+      return true;
     }
+    let restored = true;
     keys.forEach((key, index) => {
       try {
         if (previous[index] === null) {
           if (typeof storage.removeItem === 'function') {
             storage.removeItem(key);
+          } else {
+            restored = false;
           }
         } else {
           storage.setItem(key, previous[index]);
         }
       } catch {
+        restored = false;
       }
     });
+    return restored;
   };
   try {
     saveTransactions(backup.transactions);
     saveCategories(backup.categories);
     saveLimits(backup.limits);
-  } catch (error) {
-    if (error && error.name === 'TypeError') {
-      restore();
-      setImportError(BACKUP_IMPORT_SAVE_ERROR);
-      return false;
-    }
-    throw error;
+  } catch {
+    const restored = restore();
+    setImportError(restored ? BACKUP_IMPORT_SAVE_ERROR : BACKUP_RESTORE_ERROR);
+    return false;
   }
   refreshCategorySelects();
   refreshView();

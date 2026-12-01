@@ -10,6 +10,7 @@ const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const KEY = 'mizan.transactions.v1';
 const CAT_KEY = 'mizan.categories.v1';
 const LIMIT_KEY = 'mizan.limits.v1';
+const KEYS = [KEY, CAT_KEY, LIMIT_KEY];
 const ARABIC = /[\u0600-\u06FF]/;
 
 const transaction = {
@@ -68,8 +69,13 @@ test('step 33.3: bad or unreadable files show an Arabic error without touching a
   const { window, storage, writes } = loadApp();
   const document = window.document;
   const errorNode = document.getElementById('import-backup-error');
-  const raw = [KEY, CAT_KEY, LIMIT_KEY].map((key) => storage.getItem(key));
-  const unchanged = () => [KEY, CAT_KEY, LIMIT_KEY].map((key) => storage.getItem(key));
+  const raw = KEYS.map((key) => storage.getItem(key));
+  const unchanged = () => KEYS.map((key) => storage.getItem(key));
+  let confirms = 0;
+  window.confirm = () => {
+    confirms += 1;
+    return true;
+  };
 
   selectFile(window, '{ this is not JSON');
   await waitUntil(() => errorNode.textContent !== '', 'a parse error');
@@ -86,13 +92,21 @@ test('step 33.3: bad or unreadable files show an Arabic error without touching a
   assert.deepEqual(unchanged(), raw);
   assert.equal(writes.count, 0);
 
-  selectFile(window, JSON.stringify({
+  const validBackup = {
     version: 1, transactions: [transaction], categories, limits,
-  }));
-  await waitUntil(() => errorNode.textContent === '', 'the error to be cleared');
+  };
+  selectFile(window, JSON.stringify(validBackup));
+  await waitUntil(() => confirms === 1 && writes.count === 3, 'the valid backup to reach the apply path');
   assert.equal(errorNode.textContent, '');
-  assert.deepEqual(unchanged(), raw);
-  assert.equal(writes.count, 0);
+  assert.equal(confirms, 1);
+  assert.equal(writes.count, 3);
+  assert.deepEqual(unchanged(), [
+    JSON.stringify(validBackup.transactions),
+    JSON.stringify(validBackup.categories),
+    JSON.stringify(validBackup.limits),
+  ]);
+  raw.forEach((value, index) => storage.setItem(KEYS[index], value));
+  writes.count = 0;
 
   selectFile(window, '{ broken again');
   await waitUntil(() => errorNode.textContent !== '', 'the error to return');
