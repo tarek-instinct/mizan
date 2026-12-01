@@ -370,6 +370,20 @@ function formatAmountMinor(amountMinor) {
   return `${negative ? '-' : ''}${major}.${String(minor).padStart(2, '0')}`;
 }
 
+function previousMonthKey(month) {
+  if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+    return null;
+  }
+  const year = Number(month.slice(0, 4));
+  const number = Number(month.slice(5, 7));
+  if (!Number.isInteger(year) || !Number.isInteger(number) || number < 1 || number > 12) {
+    return null;
+  }
+  const previousYear = number === 1 ? year - 1 : year;
+  const previousNumber = number === 1 ? 12 : number - 1;
+  return `${String(previousYear).padStart(4, '0')}-${String(previousNumber).padStart(2, '0')}`;
+}
+
 function sharePercent(categoryMinor, totalMinor) {
   if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0
     || !Number.isSafeInteger(categoryMinor) || categoryMinor <= 0) {
@@ -805,11 +819,49 @@ function calculateMonthCategoryTotals(transactions, month, categories) {
   return Array.from(totals, ([categoryId, amountMinor]) => ({ categoryId, amountMinor }));
 }
 
-function renderMonthlyReport(list, emptyNode, totals, categories, totalMinor) {
+function compareMonthExpenses(transactions, month) {
+  const previousMonth = previousMonthKey(month);
+  if (previousMonth === null) {
+    return null;
+  }
+  const sumExpenses = (key) => calculateMonthCategoryTotals(transactions, key)
+    .reduce((sum, row) => sum + row.amountMinor, 0);
+  const currentMinor = sumExpenses(month);
+  const previousMinor = sumExpenses(previousMonth);
+  return {
+    month,
+    previousMonth,
+    currentMinor,
+    previousMinor,
+    differenceMinor: currentMinor - previousMinor,
+  };
+}
+
+function renderMonthlyComparison(node, comparison) {
+  if (!node) {
+    return;
+  }
+  if (!comparison || !Number.isSafeInteger(comparison.differenceMinor)) {
+    node.hidden = true;
+    node.textContent = '';
+    return;
+  }
+  if (comparison.differenceMinor > 0) {
+    node.textContent = `مصروفات الشهر الحالي أعلى من الشهر السابق بمقدار ${formatAmountMinor(comparison.differenceMinor)}.`;
+  } else if (comparison.differenceMinor < 0) {
+    node.textContent = `مصروفات الشهر الحالي أقل من الشهر السابق بمقدار ${formatAmountMinor(comparison.differenceMinor)}.`;
+  } else {
+    node.textContent = 'مصروفات الشهر الحالي مساوية للشهر السابق.';
+  }
+  node.hidden = false;
+}
+
+function renderMonthlyReport(list, emptyNode, totals, categories, totalMinor, comparison) {
   if (!list) {
     return;
   }
   list.textContent = '';
+  renderMonthlyComparison(document.getElementById('monthly-report-compare'), comparison);
   const known = new Map();
   (Array.isArray(categories) ? categories : []).forEach((category) => {
     if (category && typeof category.id === 'string' && typeof category.name === 'string') {
@@ -919,12 +971,14 @@ function refreshView() {
   const categories = loadCategories();
   const monthTotals = calculateMonthCategoryTotals(stored, filters.month, categories);
   const reportTotalMinor = monthTotals.reduce((sum, row) => sum + row.amountMinor, 0);
+  const comparison = compareMonthExpenses(stored, filters.month);
   renderMonthlyReport(
     document.getElementById('monthly-report-list'),
     document.getElementById('monthly-report-empty'),
     monthTotals,
     categories,
     reportTotalMinor,
+    comparison,
   );
   const limit = findLimitForMonth(loadLimits(), filters.categoryId, filters.month);
   const spentMinor = limit

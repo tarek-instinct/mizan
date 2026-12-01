@@ -358,3 +358,12 @@ button {
 #monthly-report .report-empty[hidden] {
   display: none;
 }
+
+#monthly-report .report-compare {
+  color: var(--color-muted);
+  padding-block: var(--space-md);
+}
+
+#monthly-report .report-compare[hidden] {
+  display: none;
+}
